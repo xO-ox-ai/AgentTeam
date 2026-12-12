@@ -174,7 +174,7 @@ func TestTenantIsolationAndDeviceRevocation(t *testing.T) {
 	if err = s.store.Flush(); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(s.store.root, "state.json"))
+	data, err := readStateForTest(s.store.root)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,9 +4,11 @@ import (
 	"agentteam/internal/control"
 	"agentteam/web"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -19,12 +21,33 @@ func main() {
 	addr := flag.String("listen", "127.0.0.1:8080", "HTTP listener / HTTP 监听地址")
 	origin := flag.String("origin", "http://127.0.0.1:8080", "public HTTPS origin or local loopback URL / 外部 HTTPS 地址或本机回环地址")
 	data := flag.String("data", "data", "private persistent state directory / 私有数据目录")
+	configPath := flag.String("config", os.Getenv("AGENTTEAM_CONFIG"), "Storage configuration JSON / 存储配置文件")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "AgentTeam usage / 命令用法:")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
-	app, err := control.New(control.Config{PublicURL: *origin, DataDir: *data, Web: web.Handler()})
+	var settings struct {
+		Database control.DatabaseConfig `json:"database"`
+		Redis    control.RedisConfig    `json:"redis"`
+	}
+	settings.Redis.Address = os.Getenv("AGENTTEAM_REDIS_ADDRESS")
+	if *configPath != "" {
+		file, err := os.Open(*configPath)
+		if err != nil {
+			log.Fatal(err)
+		}
+		dec := json.NewDecoder(file)
+		dec.DisallowUnknownFields()
+		if dec.Decode(&settings) != nil || dec.Decode(new(any)) != io.EOF {
+			log.Fatal("Invalid storage configuration / 存储配置无效")
+		}
+		file.Close()
+	}
+	if dsn := os.Getenv("AGENTTEAM_DATABASE_DSN"); dsn != "" {
+		settings.Database.DSN = dsn
+	}
+	app, err := control.New(control.Config{PublicURL: *origin, DataDir: *data, Web: web.Handler(), Database: settings.Database, Redis: settings.Redis})
 	if err != nil {
 		log.Fatal("Startup failed / 启动失败: ", err)
 	}

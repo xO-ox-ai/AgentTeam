@@ -24,6 +24,7 @@ import (
 )
 
 type Config struct {
+	Database           DatabaseConfig
 	DataDir, PublicURL string
 	Redis              RedisConfig
 	Web                http.Handler
@@ -105,7 +106,7 @@ func New(cfg Config) (*Server, error) {
 		return nil, errors.New("public URL requires HTTPS (HTTP allowed on loopback)")
 	}
 	cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
-	store, err := OpenStore(cfg.DataDir)
+	store, err := openStore(cfg.DataDir, cfg.Database)
 	if err != nil {
 		return nil, err
 	}
@@ -117,12 +118,16 @@ func New(cfg Config) (*Server, error) {
 	s.lifetime, s.cancel = context.WithCancel(context.Background())
 	s.mediaTransfers = make(chan struct{}, 4)
 	s.collaborationWake = make(chan struct{}, 1)
+	s.store.records.db.SetMaxIdleConns(1)
 	s.views, err = newViewCache(cfg.Redis, string(store.secret)+cfg.PublicURL)
 	if err != nil {
+		s.cancel()
+		store.records.db.Close()
 		return nil, err
 	}
 	s.audit, err = openUsage(cfg.DataDir)
 	if err != nil {
+		store.records.db.Close()
 		if s.views.redis != nil {
 			_ = s.views.redis.Close()
 		}
@@ -146,6 +151,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	mux.HandleFunc("GET /api/collaboration/pool", s.authorized(s.collaborationPool))
 	mux.HandleFunc("PUT /api/collaboration/pool", s.authorized(s.collaborationPool))
+	mux.HandleFunc("GET /api/collaboration/share/{kind}/{id}", s.authorized(s.communityShare))
 	for _, route := range []string{"GET /api/collaboration/roles", "POST /api/collaboration/roles", "PATCH /api/collaboration/roles/{id}", "DELETE /api/collaboration/roles/{id}"} {
 		mux.HandleFunc(route, s.authorized(s.roleTemplateCatalog))
 	}
@@ -223,7 +229,7 @@ func (s *Server) headers(next http.Handler) http.Handler {
 		w.Header().Set("Content-Language", l10n.Language(r))
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://api.github.com/repos/xO-ox-ai/AgentTeam/contents/community/; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		next.ServeHTTP(w, r)
 	})
 }
@@ -888,6 +894,7 @@ func (s *Server) Close() error {
 	if s.views.redis != nil {
 		_ = s.views.redis.Close()
 	}
+	defer s.store.records.db.Close()
 	if err := s.audit.flush(true); err != nil {
 		return err
 	}

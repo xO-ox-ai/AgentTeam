@@ -1740,5 +1740,18 @@
   "error.b220ea3763": "重新选择模型或跟随终端。",
   "error.33eb821919": "选择支持当前权限的终端，或调整协作权限。",
   "office.sessionSuffix": "会话",
-  "office.station": "个工位"
+  "office.station": "个工位",
+  "community.public": "此模板将公开发布。请先核对 JSON，再前往 GitHub 确认提交。",
+  "community.paste": "复制上面的 JSON，打开 GitHub 并粘贴到议题正文",
+  "community.confirm": "前往 GitHub 确认提交",
+  "community.unavailable": "无法读取社区目录",
+  "community.loading": "正在加载社区模板…",
+  "community.pick": "社区模板",
+  "community.use": "导入此模板",
+  "community.empty": "此目录暂无模板。",
+  "community.browse": "从社区导入",
+  "community.share": "分享到 GitHub",
+  "community.account": "第一次使用 GitHub？注册后回到这里确认提交。浏览和导入公开模板无需注册。",
+  "community.signup": "注册 GitHub 账号",
+  "error.communityShare": "仅可分享自己创建或编辑的模板版本"
 }

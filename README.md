@@ -6,6 +6,22 @@ Pick up a Codex conversation from your browser, even when the code lives on anot
 
 ![A playtest brief moving between the coordinator, writer and reviewer in the pixel workspace](docs/screenshots/pixel-office.png)
 
+### Build a team you can use again
+
+Suppose every release needs a writer, a QA reviewer and someone to approve the player announcement. Choose the roles, edit their instructions and connect the steps so review starts after the draft. Save that lineup and workflow as a fixed team. Next release, pick it again and give it a new goal. You can allow the coordinator to add a specialist when the plan needs one.
+
+Roles and teams have portable JSON formats. Give your reviewer a new prompt version, change the team’s workflow in the editor or import an updated definition. Each run keeps its assigned profiles and workflow snapshot. You can evolve the next team while retaining a record of how earlier work was assigned.
+
+**Share a role that worked.** In the role directory, choose a role version and export its JSON. Try importing it back, then add the file under `community/roles/` in your fork and open a pull request. Describe a task where the role helped and what output to expect. You can start with the [release-notes reviewer](community/roles/release-notes-reviewer.json).
+
+### Import or share a community template
+
+Open the role directory or fixed teams and select **Browse community templates**. Preview the instructions or workflow from GitHub, import it, then save your local copy. The preview and your saved copy show the contributor’s GitHub username, such as `@octocat`. Browsing needs no GitHub account. The browser needs access to api.github.com, or you can import a downloaded JSON file offline.
+
+![Importing a role from the public community directory](docs/screenshots/community-import.png)
+
+Open a role version you authored, or select a team you created, then choose **Share on GitHub**. Review the public JSON and submit the prefilled GitHub issue. For longer templates the panel provides the JSON to paste. GitHub publishes supported submissions into the shared [template directory](community). First-time contributors can follow the sign-up link in the panel. For templates over GitHub’s issue size limit, use a pull request.
+
 ### Give the team a job
 
 - **Continue a conversation.** Choose a computer and a project, reopen a thread, send attachments and download files produced during the session.
@@ -20,7 +36,7 @@ Pick up a Codex conversation from your browser, even when the code lives on anot
 **Docker Hub** provides the prebuilt Linux AMD64 image. [Browse image tags](https://hub.docker.com/r/xooooxx/agentteam/tags)
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.1.0
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.0
 ```
 
 **Docker Compose** builds the image from this repository and stores your workspace in a named volume.
@@ -33,15 +49,33 @@ docker compose up -d --build
 
 Open `http://127.0.0.1:8080`, enter a username and a password of at least 12 characters, then choose **Create account**.
 
-**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.1.0)
+**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.0)
 
 ```sh
-sha256sum -c agentteam-0.1.0-linux-amd64.tar.sha256
-docker load -i agentteam-0.1.0-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.1.0
+sha256sum -c agentteam-0.2.0-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.0-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.0
 ```
 
 **From source** with Go 1.26 or later, run `go run ./cmd/agentteam`. To build a standalone executable, run `go build -trimpath -o agentteam ./cmd/agentteam`. Web assets ship inside the executable.
+
+### Store data on your server
+
+The image includes SQLite and Redis. Mount `/data` on persistent storage. SQLite stores accounts, device bindings, session records, role versions and saved workflows in `state.sqlite3`. Redis caches conversation views and writes periodic snapshots to `redis/dump.rdb`. Archived files, usage statistics, the instance secret and the database identity file also live under `/data`. Keep one running application instance per data directory and database.
+
+**To use PostgreSQL**, create a dedicated empty database and a login that can create tables and read and write rows in its schema. Set up network access from the application container. With the provided Compose file:
+
+1. Create `config/config.json` containing `{"database":{"type":"postgres"}}`. Compose mounts this directory at `/config`.
+2. Put the following in your deployment’s private `.env`, replacing the example host, database and credentials. URL-encode special characters in the credentials. The container must trust your database server’s certificate authority.
+
+```dotenv
+AGENTTEAM_CONFIG=/config/config.json
+AGENTTEAM_DATABASE_DSN=postgres://agentteam:YOUR_PASSWORD@db.example.com:5432/agentteam?sslmode=verify-full
+```
+
+3. Stop the old service, back up the complete data volume, then run `docker compose up -d --build`. For a prebuilt image, use the same environment variables and mount `./config:/config:ro` and the original volume at `/data`. For a native installation, pass `-config /path/to/config.json` and set the same DSN environment variable. You can also put a `dsn` string inside the `database` object in a private config file.
+
+On first upgrade, the service imports the previous `state.json` into SQL. Switching from SQLite to a new PostgreSQL database imports the local SQLite records from the mounted volume. An unavailable or mismatched database stops startup. Back up PostgreSQL together with `/data`, including `secret` and `storage.id`. To roll back to a previous backend or release, restore its matching pre-upgrade backup. After verifying the upgrade, move the legacy JSON backup into protected backup storage.
 
 ### Connect computers on your LAN
 

@@ -1187,3 +1187,7 @@
 .flow-dependencies { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-block: 10px; min-width: 0; }
 .collaboration-dialog .flow-dependencies label { display: flex; gap: 6px; align-items: center; overflow-wrap: anywhere; }
 .collaboration-dialog .flow-dependencies input { width: auto; }
+
+.community-panel { margin-block: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.community-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow: auto; }
+.community-panel textarea { width: 100%; }

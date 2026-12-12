@@ -7,8 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -92,10 +90,8 @@ func TestRecoveryAndRemovalRollbackWhenPersistenceFails(t *testing.T) {
 			device := s.store.data.Devices[d.ID]
 			key := threadKey(d.ID, "thread")
 			s.store.data.Threads[key] = &Thread{ID: "thread", DeviceID: d.ID, Group: device.Group, Status: "running"}
-			// Make atomic-save's temporary file impossible to open, independently of platform permissions.
-			if err := os.Mkdir(filepath.Join(s.store.root, "state.json.tmp"), 0700); err != nil {
-				t.Fatal(err)
-			}
+			// Force the database transaction to roll back.
+			restoreWrites := blockStateWrites(t, s.store)
 			s.store.mu.Unlock()
 			if operation == "recovery" {
 				b.call("POST", "/api/devices/"+d.ID+"/recovery", map[string]any{}, 500, nil)
@@ -109,7 +105,7 @@ func TestRecoveryAndRemovalRollbackWhenPersistenceFails(t *testing.T) {
 			if current == nil || current.TokenHash != hashToken(d.Token) || status != "running" {
 				t.Fatalf("failed %s changed live state", operation)
 			}
-			_ = os.Remove(filepath.Join(s.store.root, "state.json.tmp"))
+			_ = restoreWrites()
 		})
 	}
 }

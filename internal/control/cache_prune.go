@@ -31,9 +31,15 @@ func PrunePresentationCache(ctx context.Context, cfg Config, dryRun bool) (Cache
 	if err != nil || len(secret) != 32 {
 		return result, errors.New("cache cleanup requires the existing data/secret")
 	}
-	raw, err := os.ReadFile(filepath.Join(cfg.DataDir, "state.json"))
+	records, err := connectRecords(cfg.DataDir, cfg.Database, true)
 	if err != nil {
-		return result, errors.New("cache cleanup requires the existing state.json")
+		return result, err
+	}
+	defer records.db.Close()
+	store := Store{secret: secret}
+	raw, err := records.load(store.Group("AgentTeam database v1"))
+	if err != nil {
+		return result, err
 	}
 	var state diskState
 	if json.Unmarshal(raw, &state) != nil || state.Version != 1 || state.Devices == nil || state.Threads == nil {

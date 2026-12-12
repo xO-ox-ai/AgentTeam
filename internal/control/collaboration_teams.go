@@ -21,6 +21,7 @@ type teamMember struct {
 }
 
 type fixedTeam struct {
+	GitHubAuthor         string             `json:"github_author,omitempty"`
 	Builtin              bool               `json:"builtin,omitempty"`
 	AllowAdditionalRoles bool               `json:"allow_additional_roles,omitempty"`
 	CanEdit              bool               `json:"can_edit,omitempty"`
@@ -52,6 +53,7 @@ func (t *fixedTeam) editableBy(session browserSession) bool {
 
 func (s *Server) fixedTeams(w http.ResponseWriter, r *http.Request, session browserSession) {
 	var input struct {
+		GitHubAuthor         string             `json:"github_author,omitempty"`
 		AllowAdditionalRoles bool               `json:"allow_additional_roles,omitempty"`
 		Format               string             `json:"format,omitempty"`
 		Workflow             *collaborationPlan `json:"workflow,omitempty"`
@@ -134,7 +136,10 @@ func (s *Server) fixedTeams(w http.ResponseWriter, r *http.Request, session brow
 				}
 			}
 		}
-		created = &fixedTeam{AllowAdditionalRoles: input.AllowAdditionalRoles, ID: id, BaseName: name, Author: author, Revision: revision, Name: fmt.Sprintf("%s · %s · %s", name, author, now.Format(time.RFC3339)), Members: input.Members, CreatedAt: now}
+		created = &fixedTeam{GitHubAuthor: communityLogin(input.GitHubAuthor), AllowAdditionalRoles: input.AllowAdditionalRoles, ID: id, BaseName: name, Author: author, Revision: revision, Name: fmt.Sprintf("%s · %s · %s", name, author, now.Format(time.RFC3339)), Members: input.Members, CreatedAt: now}
+		if previous != nil {
+			created.GitHubAuthor = previous.GitHubAuthor
+		}
 		if input.TaskTimeoutMinutes < 0 || input.TaskTimeoutMinutes > 1440 || input.FailureRetries < 0 || input.FailureRetries > 5 {
 			fail(w, 400, "工作轮次限时须为 1–1440 分钟或留空，失败重试须为 0–5 次")
 			return

@@ -121,6 +121,7 @@ type diskState struct {
 	Sessions                    map[string]browserSession            `json:"browser_sessions,omitempty"`
 }
 type Store struct {
+	records      *recordStore
 	builtinTeams []*fixedTeam
 	mu           sync.Mutex
 	data         diskState
@@ -147,14 +148,21 @@ func uuid() string {
 	s := hex.EncodeToString(b[:])
 	return s[:8] + "-" + s[8:12] + "-" + s[12:16] + "-" + s[16:20] + "-" + s[20:]
 }
-func hashToken(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
-func OpenStore(root string) (*Store, error) {
+func hashToken(s string) string             { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
+func OpenStore(root string) (*Store, error) { return openStore(root, DatabaseConfig{}) }
+
+func openStore(root string, cfg DatabaseConfig) (result *Store, openErr error) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return nil, err
 	}
 	secretPath := filepath.Join(root, "secret")
 	secret, err := os.ReadFile(secretPath)
 	if errors.Is(err, os.ErrNotExist) {
+		for _, name := range []string{"state.json", "state.sqlite3", "storage.id"} {
+			if _, statErr := os.Stat(filepath.Join(root, name)); !errors.Is(statErr, os.ErrNotExist) {
+				return nil, errors.New("existing data requires its original secret")
+			}
+		}
 		secret = make([]byte, 32)
 		if _, err = rand.Read(secret); err != nil {
 			return nil, err
@@ -169,16 +177,22 @@ func OpenStore(root string) (*Store, error) {
 		return nil, errors.New("invalid store secret")
 	}
 	s := &Store{root: root, secret: secret, data: diskState{Version: 1, Devices: map[string]*Device{}, Threads: map[string]*Thread{}, Requests: map[string]Request{}}}
-	raw, err := os.ReadFile(filepath.Join(root, "state.json"))
-	if err == nil {
+	defer func() {
+		if openErr != nil && s.records != nil {
+			s.records.db.Close()
+		}
+	}()
+	raw, err := s.loadRecords(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if raw != nil {
 		if err = json.Unmarshal(raw, &s.data); err != nil {
 			return nil, err
 		}
 		if s.data.Version != 1 || s.data.Devices == nil || s.data.Threads == nil || s.data.Requests == nil {
 			return nil, errors.New("unsupported state file")
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, err
 	}
 	if s.data.HiddenThreads == nil {
 		s.data.HiddenThreads = map[string]bool{}
@@ -222,10 +236,13 @@ func OpenStore(root string) (*Store, error) {
 			s.dirty = true
 		}
 	}
-	if s.dirty {
+	if s.dirty || s.records.revision == 0 {
 		if err := s.saveLocked(); err != nil {
 			return nil, err
 		}
+	}
+	if err = s.markDatabase(); err != nil {
+		return nil, err
 	}
 	return s, nil
 }
@@ -268,25 +285,7 @@ func (s *Store) saveLocked() error {
 		copy.StoredTokenHash = d.TokenHash
 		view.Devices[id] = &copy
 	}
-	b, err := json.MarshalIndent(view, "", "  ")
-	if err != nil {
-		return err
-	}
-	path := filepath.Join(s.root, "state.json")
-	f, err := os.OpenFile(path+".tmp", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
-	if err != nil {
-		return err
-	}
-	if _, err = f.Write(b); err == nil {
-		err = f.Sync()
-	}
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	if err = os.Rename(path+".tmp", path); err != nil {
+	if err := s.records.save(view); err != nil {
 		return err
 	}
 	s.dirty = false

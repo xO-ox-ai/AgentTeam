@@ -1,0 +1,9 @@
+{
+  "database": {
+    "type": "sqlite"
+  },
+  "redis": {
+    "address": "127.0.0.1:6379",
+    "ttl_seconds": 900
+  }
+}

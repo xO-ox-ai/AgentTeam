@@ -18,7 +18,8 @@ type roleReference struct {
 }
 
 type roleProfile struct {
-	Locked bool `json:"locked,omitempty"`
+	GitHubAuthor string `json:"github_author,omitempty"`
+	Locked       bool   `json:"locked,omitempty"`
 	roleReference
 	Role      string    `json:"role"`
 	Name      string    `json:"name"`
@@ -305,12 +306,13 @@ func (s *Server) roleTemplateCatalog(w http.ResponseWriter, r *http.Request, ses
 		return
 	}
 	var input struct {
-		Version  *int   `json:"version"`
-		Role     string `json:"role"`
-		Name     string `json:"name"`
-		Prompt   string `json:"prompt"`
-		Revision int    `json:"revision"`
-		Locked   *bool  `json:"locked"`
+		GitHubAuthor string `json:"github_author,omitempty"`
+		Version      *int   `json:"version"`
+		Role         string `json:"role"`
+		Name         string `json:"name"`
+		Prompt       string `json:"prompt"`
+		Revision     int    `json:"revision"`
+		Locked       *bool  `json:"locked"`
 	}
 	if !decode(w, r, &input) {
 		return
@@ -409,7 +411,7 @@ func (s *Server) roleTemplateCatalog(w http.ResponseWriter, r *http.Request, ses
 			t.Creator = author
 		}
 		t.LastVersion++
-		p := roleProfile{roleReference: roleReference{id, t.LastVersion}, Role: t.Role, Name: name, Prompt: prompt, Author: author, CreatedAt: time.Now().UTC()}
+		p := roleProfile{roleReference: roleReference{id, t.LastVersion}, Role: t.Role, Name: name, Prompt: prompt, GitHubAuthor: communityLogin(input.GitHubAuthor), Author: author, CreatedAt: time.Now().UTC()}
 		t.Versions = append(slices.Clone(t.Versions), p)
 	}
 	if removeTemplate {

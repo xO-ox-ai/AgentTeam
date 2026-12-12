@@ -1740,5 +1740,18 @@
   "error.b220ea3763": "Select a model again or use the device setting.",
   "error.33eb821919": "Choose a device supporting the current permissions or change the collaboration permissions.",
   "office.sessionSuffix": " session",
-  "office.station": "station"
+  "office.station": "station",
+  "community.public": "This template will be public. Review the JSON before submitting it on GitHub.",
+  "community.paste": "Copy the JSON above, open GitHub and paste it into the issue body",
+  "community.confirm": "Review and submit on GitHub",
+  "community.unavailable": "Community directory unavailable",
+  "community.loading": "Loading community templates…",
+  "community.pick": "Community template",
+  "community.use": "Import this template",
+  "community.empty": "No templates in this directory yet.",
+  "community.browse": "Browse community templates",
+  "community.share": "Share on GitHub",
+  "community.account": "New to GitHub? Create an account, then return here to submit. Browsing and importing are available to everyone.",
+  "community.signup": "Create a GitHub account",
+  "error.communityShare": "Only versions you created or edited can be shared."
 }

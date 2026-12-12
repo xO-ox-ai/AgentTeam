@@ -6,6 +6,22 @@
 
 ![协调员、写作和评审一起准备试玩说明](docs/screenshots/pixel-office.png)
 
+### 把一次好用的分工留给下一次
+
+比如每次发布都要写玩家公告。你可以让写作角色先起草，把 QA 评审设为后续任务，再加一个人工确认步骤。调整每个角色的职责提示词，把成员、顺序和依赖一起保存成固定小队。下次发布只需选中它，填上新的工作目标。遇到分工之外的问题，还可以允许协调员增补专业角色。
+
+角色和小队都支持导入、导出 JSON。你可以给评审角色创建新版提示词，也可以在编辑器里修改流程，或导入更新后的定义。已启动的协作有自己的角色和流程快照，方便回看当时采用的分工。
+
+**欢迎把好用的角色脚本贡献回来。** 在角色目录中选定一个版本，导出 JSON，重新导入试用后，把文件放进自己 Fork 的 `community/roles/` 目录并提交 PR。介绍一下它用在哪个任务、预期交付什么。可参考[发布说明评审角色](community/roles/release-notes-reviewer.json)。
+
+### 从社区导入，也把自己的模板分享出去
+
+打开角色目录或固定小队，选择**从社区导入**，预览 GitHub 上的角色提示词或流程，导入后保存为自己的版本。预览和保存后的本地副本都以贡献者的 GitHub 账号署名，例如 `@octocat`。浏览和导入无需 GitHub 账号。浏览器需要能访问 api.github.com，内网也可以导入已下载的 JSON。
+
+![从公开社区目录预览并导入角色](docs/screenshots/community-import.png)
+
+在自己编写的角色版本旁或自己创建的小队中选择**分享到 GitHub**。核对即将公开的内容，然后提交预填的 GitHub 议题。较长的模板可以从分享面板复制 JSON 粘贴到正文。GitHub 会把符合格式的提交写进[共享模板目录](community)。首次使用者可以从面板进入 GitHub 注册；超过 GitHub 议题长度限制的模板可通过 PR 贡献。
+
 ### 可以做什么
 
 - **继续会话。** 选择电脑和项目，打开已有会话，发送附件，下载会话生成的文件。
@@ -20,7 +36,7 @@
 **Docker Hub** 提供已构建的 Linux AMD64 镜像。[查看镜像标签](https://hub.docker.com/r/xooooxx/agentteam/tags)
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.1.0
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.0
 ```
 
 **Docker Compose** 会从源码构建镜像，并将工作区保存在命名卷中。
@@ -33,15 +49,33 @@ docker compose up -d --build
 
 打开 `http://127.0.0.1:8080`，输入用户名与至少 12 个字符的密码，点击“创建账号”。
 
-**Docker 离线部署**适合不能直接拉取镜像的内网服务器。下载 Linux AMD64 镜像和校验文件，在下载目录运行以下命令。[镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.1.0)
+**Docker 离线部署**适合不能直接拉取镜像的内网服务器。下载 Linux AMD64 镜像和校验文件，在下载目录运行以下命令。[镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.0)
 
 ```sh
-sha256sum -c agentteam-0.1.0-linux-amd64.tar.sha256
-docker load -i agentteam-0.1.0-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.1.0
+sha256sum -c agentteam-0.2.0-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.0-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.0
 ```
 
 **源码运行**需要 Go 1.26 或更新版本。在项目目录运行 `go run ./cmd/agentteam`，或用 `go build -trimpath -o agentteam ./cmd/agentteam` 编译独立程序。网页资源已随程序内置。
+
+### 存储与外接 PostgreSQL
+
+镜像内置 SQLite 和 Redis。将 `/data` 挂载到持久卷或宿主机目录。账号、设备绑定、会话记录、角色版本和已保存的流程写入 `state.sqlite3`。Redis 缓存历史展示数据，定期写入 `redis/dump.rdb`。已归档文件、使用统计、实例密钥和数据库身份文件也位于 `/data`。每套数据目录和数据库由一个运行中的服务实例使用。
+
+**外接 PostgreSQL** 时，先建立专用空库，为应用账号授予在该库目标 schema 内建表和读写数据的权限，确保容器可访问数据库。
+
+1. 使用项目的 Compose 部署时，新建 `config/config.json`，写入 `{"database":{"type":"postgres"}}`。该目录挂载到容器的 `/config`。
+2. 在部署目录的私有 `.env` 中填写下面两项，替换实际账号、密码、主机和数据库名。凭据中的特殊字符需要 URL 编码，应用容器需要信任数据库服务器的证书颁发机构。
+
+```dotenv
+AGENTTEAM_CONFIG=/config/config.json
+AGENTTEAM_DATABASE_DSN=postgres://agentteam:YOUR_PASSWORD@db.example.com:5432/agentteam?sslmode=verify-full
+```
+
+3. 停止旧服务，备份整个数据卷，然后执行 `docker compose up -d --build`。使用预构建镜像时传入相同的环境变量，挂载 `./config:/config:ro` 和原来的 `/data` 卷。直接运行程序时传入 `-config /实际路径/config.json` 和相同的 DSN 环境变量。也可以在受保护的配置文件里直接设置 `database.dsn`。
+
+旧版首次升级会自动将 `state.json` 导入 SQL。从 SQLite 改用新的 PostgreSQL 空库时，服务会从挂载的 SQLite 库迁入记录。如果数据库无法连接或与实例身份不符，服务会停止启动。备份时同时保存 PostgreSQL 和整个 `/data`，包括 `secret` 和 `storage.id`。切回旧后端或旧版本时，恢复升级前对应的整套备份。升级确认后可把旧 JSON 移到受保护的备份目录。
 
 ### 让内网电脑接入
 

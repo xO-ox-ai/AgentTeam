@@ -35,10 +35,10 @@ function creatorText(system, author, createdAt) {
   return [author, createdAt && new Date(createdAt).toLocaleString(document.documentElement?.lang || "en")].filter(Boolean).join(" · ");
 }
 function roleCreator(t) {
-  return creatorText(t.builtin, t.creator || t.versions[0]?.author, t.created_at || t.versions[0]?.created_at);
+  return creatorText(t.builtin, (t.versions[0]?.github_author && "@"+t.versions[0].github_author) || t.creator || t.versions[0]?.author, t.created_at || t.versions[0]?.created_at);
 }
 function versionCreator(t, p) {
-  return creatorText(t.builtin && p.version === 1, p.author, p.created_at);
+  return creatorText(t.builtin && p.version === 1, p.github_author ? "@"+p.github_author : p.author, p.created_at);
 }
 function mineOrSystemVersion(t, version) {
   return (t.builtin && version === 1) || t.my_versions?.includes(version);
@@ -46,7 +46,7 @@ function mineOrSystemVersion(t, version) {
 function teamLabel(t) {
   // Older user team names already include the author and timestamp.
   if (!t.base_name && !t.builtin) return t.name;
-  return [t.base_name || t.name, creatorText(t.builtin, t.author, t.created_at)].filter(Boolean).join(" · ");
+  return [t.base_name || t.name, creatorText(t.builtin, t.github_author ? "@"+t.github_author : t.author, t.created_at)].filter(Boolean).join(" · ");
 }
 function profileOptions(catalog, role, selected) {
   return Object.values(catalog).filter(t => t.role === role).map(t =>
@@ -1518,20 +1518,21 @@ export function mountCollaboration({
     const team = kind === "team";
     const example = team ? teamExample : roleDocument(teamExample.members[0].profile);
     return `<div class="team-settings-actions"><button type="button" class="secondary" data-action="import-json">${tr("collaboration.576d81bb06")} JSON</button>
-      <button type="button" class="secondary" data-action="json-help" aria-expanded="false">JSON ${tr("collaboration.c03ceb17c9")}</button></div>
-      <input hidden type="file" data-json-file="${kind}" accept=".json,application/json">
+      <button type="button" class="secondary" data-action="community-browse">${tr("community.browse")}</button><button type="button" class="secondary" data-action="json-help" aria-expanded="false">JSON ${tr("collaboration.c03ceb17c9")}</button></div>
+      <section data-community class="community-panel" hidden></section><input hidden type="file" data-json-file="${kind}" accept=".json,application/json">
       <section data-json-help hidden><p class="fine">${team ? escapeHTML(teamGuide) : tr("collaboration.f3070f0811") + [...roleLabels.keys()].join("、") + tr("collaboration.5cb32f52a8")} ${tr("collaboration.60fd6e9998")} UTF-8 JSON。</p>
       <pre style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHTML(JSON.stringify(example,null,2))}</pre></section>`;
   }
 
   async function previewTeam(doc,form,job) {
-    const view = await api(teamsURL+"/preview",{method:"POST",body:doc});
+    const {github_author, ...portable} = doc;
+    const view = await api(teamsURL+"/preview",{method:"POST",body:portable});
     if (!dialog.open || !form.isConnected) return;
     if (job && job.draftVersion !== form.draftVersion) {
       form.querySelector("[data-generation-status]").textContent=tr("collaboration.4e95101cf3");
       return;
     }
-    editTeam(teamDocument(view),form.editingTeam);
+    editTeam({...teamDocument(view),github_author},form.editingTeam);
     const source = job || form.lastGeneration;
     if (source?.thread) {
       const next = dialog.querySelector("form");
@@ -1540,6 +1541,87 @@ export function mountCollaboration({
       next.querySelector("[data-generator]").open = true;
       next.querySelector("[data-generation-status]").textContent=tr("collaboration.ed5352ee1a");
     }
+  }
+
+  const communityRepo = "https://github.com/xO-ox-ai/AgentTeam";
+  const communityAPI = "https://api.github.com/repos/xO-ox-ai/AgentTeam/contents/community/";
+
+  async function shareTemplate(form, id, kind, version) {
+    const source=await api("/api/collaboration/share/"+kind+"/"+encodeURIComponent(id)+(version?"?version="+version:""));
+    if(!form.isConnected)return;
+    const doc=kind==="role"?roleDocument(source):teamDocument(source);
+    const panel=form.querySelector("[data-community]");
+    panel.hidden=false;
+    const portable={...doc,format:"agentteam."+kind+".v1"};
+    const body=JSON.stringify(portable,null,2);
+    const url=new URL(communityRepo+"/issues/new");
+    url.searchParams.set("title","[Community template] "+doc.name);
+    panel.innerHTML=`<p>${tr("community.public")}</p><textarea readonly rows="6" data-share-body aria-label="JSON"></textarea><p><a target="_blank" rel="noopener noreferrer" data-share-link></a></p><p class="fine">${tr("community.account")} <a href="https://github.com/signup" target="_blank" rel="noopener noreferrer">${tr("community.signup")}</a></p>`;
+    const field=panel.querySelector("textarea");
+    field.value=body;
+    const link=panel.querySelector("a");
+    url.searchParams.set("body",body);
+    if(url.href.length>7000){
+      url.searchParams.delete("body");
+      field.focus();field.select();
+      link.textContent=tr("community.paste");
+    } else link.textContent=tr("community.confirm");
+    link.href=url.href;
+  }
+
+  async function communityRequest(path, raw=false) {
+    const res=await fetch(communityAPI+path+"?ref=main",{
+      credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",
+      headers:{Accept:raw?"application/vnd.github.raw+json":"application/vnd.github+json"},
+      signal:AbortSignal.timeout(15000)
+    });
+    if(!res.ok)throw new Error(tr("community.unavailable")+" (HTTP "+res.status+")");
+    return raw?res.text():res.json();
+  }
+
+  async function browseCommunity(form) {
+    const kind=form.querySelector("[data-json-file]").dataset.jsonFile;
+    const dir=kind==="role"?"roles":"teams";
+    const panel=form.querySelector("[data-community]");
+    panel.hidden=false;
+    panel.textContent=tr("community.loading");
+    try {
+      const entries=await communityRequest(dir);
+      if(!form.isConnected)return;
+      const files=entries.filter(f=>f.type==="file"&&f.name.endsWith(".json")&&f.size<=512*1024);
+      panel.innerHTML=`<label>${tr("community.pick")}<select></select></label><pre data-preview></pre><button type="button" class="secondary" data-use-community>${tr("community.use")}</button>`;
+      const select=panel.querySelector("select"), preview=panel.querySelector("pre"), use=panel.querySelector("button");
+      for(const file of files)select.add(new Option(file.name.slice(0,-5),file.name));
+      if(!files.length){panel.textContent=tr("community.empty");return;}
+      async function show() {
+        const file=select.value;use.disabled=true;preview.textContent=tr("community.loading");
+        try{
+          const raw=await communityRequest(dir+"/"+encodeURIComponent(file),true);
+          if(select.value!==file||!select.isConnected)return;
+          if(new TextEncoder().encode(raw).length>512*1024)throw new Error(tr("collaboration.aeaf5c41ba"));
+          const doc=parseDocument(raw,"agentteam."+kind+".v1");
+          doc.format=kind==="team"?teamFormat:roleFormat;
+          preview.textContent=(doc.github_author ? "@"+doc.github_author+"\n\n" : "")+(kind==="role"?doc.name+"\n\n"+doc.prompt:JSON.stringify(doc,null,2));
+          use.disabled=false;
+          use.onclick=()=>applyImportedDocument(doc,kind==="team",form).catch(e=>editorError(e.message));
+        }catch(e){if(select.value===file)preview.textContent=e.message;}
+      }
+      select.onchange=show;
+      await show();
+    }catch(e){panel.textContent=e.message;}
+  }
+
+  async function applyImportedDocument(doc, team, form) {
+        if (team) await previewTeam(doc,form);
+        else {
+          if (!roleLabels.has(doc.role) || typeof doc.name!=="string" || !doc.name.trim() || typeof doc.prompt!=="string" || !doc.prompt.trim()) throw new Error(tr("collaboration.52ad76cb09"));
+          editRole();
+          const editorForm=dialog.querySelector("form");
+          editorForm.elements.role.value=doc.role;
+          editorForm.elements.namedItem("name").value=doc.name;
+          editorForm.elements.prompt.value=doc.prompt;
+          editorForm.dataset.githubAuthor=doc.github_author || "";
+        }
   }
 
   function bindJsonImport(form) {
@@ -1552,15 +1634,7 @@ export function mountCollaboration({
         const team = field.dataset.jsonFile==="team";
         const doc = parseDocument(await file.text(),team ? teamFormat : roleFormat);
         if (!form.isConnected || !dialog.open) return;
-        if (team) await previewTeam(doc,form);
-        else {
-          if (!roleLabels.has(doc.role) || typeof doc.name!=="string" || !doc.name.trim() || typeof doc.prompt!=="string" || !doc.prompt.trim()) throw new Error(tr("collaboration.52ad76cb09"));
-          editRole();
-          const editorForm=dialog.querySelector("form");
-          editorForm.elements.role.value=doc.role;
-          editorForm.elements.namedItem("name").value=doc.name;
-          editorForm.elements.prompt.value=doc.prompt;
-        }
+        await applyImportedDocument(doc,team,form);
       } catch(error) { if (form.isConnected) editorError(error.message); }
       finally {field.value="";}
     };
@@ -1570,7 +1644,7 @@ export function mountCollaboration({
     editor("fixed-teams", tr("collaboration.8845ebefcc"), `<label class="template-owner-filter"><input type="checkbox" name="myTeams" ${onlyMyTeams ? "checked" : ""}>${tr("collaboration.5014345a8d")}</label>
       <label>${tr("collaboration.57fd5df442")}<select name="team"></select></label><p class="fine" data-team-filter-note hidden></p>
       <div class="team-preview" data-team-preview></div><div class="fine" data-team-flow-preview></div><section data-flow-preview></section>
-      <div class="team-settings-actions"><button type="button" class="secondary" data-action="new-team">${tr("collaboration.60f98341da")}</button><button type="button" class="secondary" data-edit-team>${tr("collaboration.a8cc2c5d31")}</button><button type="button" class="secondary" data-export-team>${tr("collaboration.76420433f2")} JSON</button></div>${jsonTools("team")}`, tr("collaboration.36e0911f03"));
+      <div class="team-settings-actions"><button type="button" class="secondary" data-action="new-team">${tr("collaboration.60f98341da")}</button><button type="button" class="secondary" data-edit-team>${tr("collaboration.a8cc2c5d31")}</button><button type="button" class="secondary" data-export-team>${tr("collaboration.76420433f2")} JSON</button><button type="button" class="secondary" data-share-team>${tr("community.share")}</button></div>${jsonTools("team")}`, tr("collaboration.36e0911f03"));
     const form = dialog.querySelector("form");
     bindJsonImport(form);
     const preview = () => {
@@ -1580,6 +1654,7 @@ export function mountCollaboration({
         edit.textContent=team && !team.can_edit ? tr("collaboration.d34d1a2050") : tr("collaboration.a8cc2c5d31");
         edit.onclick=()=>editTeam(teamDocument(team),team.can_edit ? team : null);
         exp.onclick=()=>downloadDocument(teamDocument(team));
+ const share=form.querySelector("[data-share-team]");share.hidden=!team?.can_edit;share.onclick=()=>shareTemplate(form,team.id,"team").catch(e=>editorError(e.message));
         const flow = form.querySelector("[data-team-flow-preview]");
         flow.innerHTML = team ? `<p>${team.allow_additional_roles ? tr("collaboration.ea6c57190c") : tr("collaboration.014f87a6e3")} · ${tr("collaboration.662cb9ca5c")} ${team.failure_retries || 0} ${tr("collaboration.172fb7e67b")} · ${tr("collaboration.3f94ca9bc1")} ${team.task_timeout_minutes || 120} ${tr("collaboration.bd957bc497")}</p>` : "";
       form.querySelector("[data-team-preview]").innerHTML = (team?.members || []).map(m =>
@@ -1853,6 +1928,7 @@ export function mountCollaboration({
     const form = dialog.querySelector("form");
     bindJsonImport(form);
     form.editingTeam=editingTeam;
+    form.dataset.githubAuthor=doc?.github_author || "";
     form.draftVersion=0;
     form.addEventListener("input",event=>{
       if (!event.target.closest("[data-generator]")) form.draftVersion++;
@@ -2108,7 +2184,7 @@ export function mountCollaboration({
         <header class="role-profile"><canvas width="128" height="80" data-portrait="${escapeHTML(t.id)}" aria-hidden="true"></canvas><div><h3>${escapeHTML(p.name)}${t.id === "custom" ? tr("collaboration.cb1e6a04e1") : ""}</h3>${t.id === "custom" ? ("<p class=\"fine\">"+tr("collaboration.61e3a33de4")+"</p>") : ""}<p class="fine">${roleLabels.get(t.role)}${tr("collaboration.7538f659fa")} · v${p.version} · ${t.builtin ? tr("collaboration.89e7b08810") : t.locked ? tr("collaboration.56cee90958") : tr("collaboration.f558463f1f")} · ${escapeHTML(roleCreator(t))}</p></div></header>
         <p class="role-prompt">${escapeHTML(p.prompt)}</p>
         <details><summary>${tr("collaboration.4c937b2665")}${versions.length}）</summary>${[...versions].reverse().map(v =>
-          `<article class="role-version"><p><strong>v${v.version} · ${escapeHTML(v.name)}</strong> · ${escapeHTML(versionCreator(t,v))}</p><p class="role-prompt">${escapeHTML(v.prompt)}</p><small>${t.builtin && v.version === 1 ? tr("collaboration.6b98f0bb98") : v.locked ? tr("collaboration.6145d49563") : tr("collaboration.778616c66a")}</small>${isAdmin() && (t.mine || t.builtin) && !(t.builtin && v.version === 1) ? `<div class="collaboration-actions">${button("lock-role",v.locked ? tr("collaboration.e7e675f239") : tr("collaboration.afbec5cb07"),v.version)}${button("delete-role",tr("collaboration.885b729091"),v.version)}</div>` : ""}</article>`).join("")}</details>
+          `<article class="role-version"><p><strong>v${v.version} · ${escapeHTML(v.name)}</strong> · ${escapeHTML(versionCreator(t,v))} ${t.my_versions?.includes(v.version) ? button("share-role",tr("community.share"),v.version) : ""}</p><p class="role-prompt">${escapeHTML(v.prompt)}</p><small>${t.builtin && v.version === 1 ? tr("collaboration.6b98f0bb98") : v.locked ? tr("collaboration.6145d49563") : tr("collaboration.778616c66a")}</small>${isAdmin() && (t.mine || t.builtin) && !(t.builtin && v.version === 1) ? `<div class="collaboration-actions">${button("lock-role",v.locked ? tr("collaboration.e7e675f239") : tr("collaboration.afbec5cb07"),v.version)}${button("delete-role",tr("collaboration.885b729091"),v.version)}</div>` : ""}</article>`).join("")}</details>
         <div class="collaboration-actions">${button("export-role",tr("collaboration.fb48367b48"),p.version)}${t.builtin ? button("add-role-version",tr("collaboration.38d43b165d")) + button("copy-role",tr("collaboration.670d440331"),p.version) : t.mine ? button("edit-role",tr("collaboration.0518365699"),p.version) : button("copy-role",tr("collaboration.670d440331"),p.version)}${isAdmin() && t.mine && !t.builtin ? button("lock-role",t.locked ? tr("collaboration.70fba17fff") : tr("collaboration.ff9872a023")) + button("delete-role",tr("app.2f9daa8289")) : ""}</div></section>`;
     }).join("");
     editor("role-manager",tr("collaboration.514a417583"),`<label class="template-owner-filter"><input type="checkbox" name="myRoles" ${onlyMyRoles ? "checked" : ""}>${tr("collaboration.7109469938")}</label><button type="button" class="primary" data-action="new-role">${tr("collaboration.e30a0989d0")}</button>${jsonTools("role")}<div class="role-directory">${cards || ("<p class=\"fine\">"+tr("collaboration.792031a171")+"</p>")}</div>`);
@@ -2798,6 +2874,7 @@ export function mountCollaboration({
         format:teamFormat, workflow,
         allow_additional_roles:form.elements.allowAdditionalRoles.checked,
         revision:form.editingTeam?.revision || 0,
+        github_author:form.dataset.githubAuthor || "",
         workflow_source: importedGraph ? "" : form.elements.workflowSource.value,
         source_revision: Number(form.dataset.sourceRevision || 0),
         loop_limits: Object.fromEntries([...form.querySelectorAll("[data-loop-limit]")].map(el => [el.dataset.loopLimit, Number(el.value)])),
@@ -2814,7 +2891,7 @@ export function mountCollaboration({
     }
     if (kind === "edit-role") {
       const id = form.dataset.profileId;
-      const body = { role: form.elements.role.value, name: form.elements.namedItem("name").value, prompt: form.elements.prompt.value, revision: catalog[id]?.revision || 0 };
+      const body = { github_author: form.dataset.githubAuthor || "", role: form.elements.role.value, name: form.elements.namedItem("name").value, prompt: form.elements.prompt.value, revision: catalog[id]?.revision || 0 };
       await actionWithButton(button,tr("app.ff509c9ba0"),async current => {
         const t = await api(id ? roleCatalogURL + "/" + id : roleCatalogURL,{method:id ? "PATCH" : "POST",body});
         if (current()) { catalog[t.id] = t; showRoleManager(); editorError(`${tr("collaboration.a3c81477d5")}${t.versions.at(-1).name}」v${t.versions.at(-1).version}。`); }
@@ -3102,15 +3179,17 @@ export function mountCollaboration({
       const form=button.closest("form");
       try {await previewTeam(parseDocument(form.querySelector("[data-result-json]").value,teamFormat),form);}
       catch(error){editorError(error.message);}
-    } else if (action === "import-json") {
+    } else if (action === "community-browse") {
+ await browseCommunity(button.closest("form"));
+ } else if (action === "import-json") {
       button.closest("form").querySelector("[data-json-file]").click();
     } else if (action === "json-help") {
       const help=button.closest("form").querySelector("[data-json-help]");
       help.hidden=!help.hidden;
       button.setAttribute("aria-expanded",String(!help.hidden));
-    } else if (action === "export-role") {
+    } else if (action === "share-role" || action === "export-role") {
       const profile=catalog[button.dataset.profileId].versions.find(p=>p.version===Number(button.dataset.version));
-      downloadDocument(roleDocument(profile));
+      if(action==="share-role"){const form=button.closest("form");await shareTemplate(form,button.dataset.profileId,"role",profile.version);form.querySelector("[data-community]").scrollIntoView({block:"center"});}else downloadDocument(roleDocument(profile));
     } else if (action === "save-run-team" && run) {
       await actionWithButton(button,tr("collaboration.ec81f207f3"),async stillCurrent=>{
         const templates=await api(roleCatalogURL);

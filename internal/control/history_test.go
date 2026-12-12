@@ -3,8 +3,6 @@ package control
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -63,11 +61,8 @@ func TestHistoryDeletionRollsBackOnSaveFailure(t *testing.T) {
 	d := *s.store.data.Devices[result.ID]
 	s.store.mu.Unlock()
 	s.importNative(d, nativeThread{ID: "rollback", UpdatedAt: time.Now().Unix()}, false)
-	failure := filepath.Join(s.store.root, "state.json.tmp")
-	if err := os.Mkdir(failure, 0700); err != nil {
-		t.Fatal(err)
-	}
-	defer os.Remove(failure)
+	restoreWrites := blockStateWrites(t, s.store)
+	defer restoreWrites()
 	path := "/api/threads/" + d.ID + "/rollback"
 	b.call("DELETE", path, nil, 500, nil)
 	b.call("GET", path, nil, 200, nil)
