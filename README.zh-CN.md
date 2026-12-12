@@ -79,6 +79,18 @@ AGENTTEAM_DATABASE_DSN=postgres://agentteam:YOUR_PASSWORD@db.example.com:5432/ag
 
 ### 让内网电脑接入
 
+**家里只用一台电脑。** 如果 AgentTeam、浏览器和 Codex 都在同一台电脑上，按上面的命令启动容器，打开 `http://127.0.0.1:8080` 即可，无需域名、证书或反向代理。首次使用时，在网页添加终端，再以平时使用 Codex 的系统账号运行绑定命令。支持 Codex 命令行。Linux/macOS 仅使用 CLI 时，需在同一用户和 Codex 配置目录下保持 `codex app-server --listen unix://` 运行。
+
+**服务装在家用服务器，Codex 在另一台电脑。** 默认 Docker 端口只在服务器本机开放。AgentTeam 0.2.1 只接受回环地址作为 HTTP 服务地址，同一 Wi-Fi 下也不能直接使用 `http://192.168.1.10:8080`。如果平时已经用 SSH 登录服务器，可以沿用默认部署，在运行浏览器和 Codex 的电脑上执行下面的命令。替换用户名和服务器 IP，并保持终端开启。
+
+```sh
+ssh -N -L 127.0.0.1:8080:127.0.0.1:8080 user@192.168.1.10
+```
+
+随后在这台电脑打开 `http://127.0.0.1:8080`，按上一步绑定。本机 8080 端口需要空闲。如果浏览器和 Codex 分别在两台客户端上，两台都要在使用期间保持各自的隧道连接。
+
+**手机和多台电脑共用一个内网地址。** 直接跨设备访问使用 HTTPS。家用服务器或 NAS 如果已有带受信任证书的反向代理，可以直接复用。下面给出 Caddy 的配置示例。
+
 1. 给服务器配置内网域名，确保浏览器和执行 Codex 的电脑都能解析并访问。跨电脑使用 HTTPS。如果使用内部 CA，浏览器和 Codex 客户端都需要信任它的根证书。
 2. 在 `compose.yaml` 旁的 `.env` 文件写入 `AGENTTEAM_ORIGIN=https://team.example.com`，将域名换成实际地址，运行 `docker compose up -d --build`。使用独立程序时运行 `./agentteam -listen 127.0.0.1:8080 -origin https://team.example.com -data ./data`。
 3. 在同一服务器将所有路径反向代理至 `127.0.0.1:8080`，支持 WebSocket 升级和流式响应。以下 Caddy 配置使用内部 CA。

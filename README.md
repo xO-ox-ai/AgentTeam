@@ -79,6 +79,18 @@ On first upgrade, the service imports the previous `state.json` into SQL. Switch
 
 ### Connect computers on your LAN
 
+**One computer at home.** If AgentTeam, your browser and Codex all run on the same computer, start the container as shown above and open `http://127.0.0.1:8080`. No domain, certificate or reverse proxy is needed. Add a device in the web UI and run its pairing command as the OS user who runs Codex. The Codex CLI is supported. On CLI-only Linux/macOS, keep `codex app-server --listen unix://` running under the same user and Codex home.
+
+**A home server and a separate PC.** The default Docker port is reachable only on the server itself. AgentTeam 0.2.1 accepts an HTTP origin only on loopback, so `http://192.168.1.10:8080` is unsupported even on the same Wi-Fi. If you already use SSH to reach the server, keep the default deployment and run this on the PC that will run the browser and Codex (replace the user and IP, and leave the terminal open):
+
+```sh
+ssh -N -L 127.0.0.1:8080:127.0.0.1:8080 user@192.168.1.10
+```
+
+Open `http://127.0.0.1:8080` on that PC and pair it as above. Local port 8080 must be free. If the browser and Codex run on different clients, each needs its own tunnel while using the service.
+
+**An address shared by phones and PCs.** Use HTTPS for direct LAN access. If your home server or NAS already provides a reverse proxy with a trusted certificate, reuse it. The Caddy configuration below is one option.
+
 1. Give the server a hostname your browsers and Codex PCs can resolve. Configure an HTTPS reverse proxy on the same host. For an internal CA, install its root certificate in the trust stores used by both browsers and the Codex clients.
 2. Set `AGENTTEAM_ORIGIN=https://team.example.com` in a `.env` file beside `compose.yaml`, substituting your hostname. Run `docker compose up -d --build`. With the standalone executable, run `./agentteam -listen 127.0.0.1:8080 -origin https://team.example.com -data ./data`.
 3. Forward all paths to `127.0.0.1:8080`, including WebSocket upgrades and streaming responses. A Caddy site for an internal CA can look like this:
