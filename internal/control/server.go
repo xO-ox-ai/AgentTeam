@@ -25,6 +25,7 @@ import (
 type Config struct {
 	Database                        DatabaseConfig
 	DataDir, PublicURL, ExecutorURL string
+	PairingCA                       string
 	Redis                           RedisConfig
 	Web                             http.Handler
 	AccessLogger                    *slog.Logger
@@ -131,6 +132,9 @@ func New(cfg Config) (*Server, error) {
 	s.mediaTransfers = make(chan struct{}, 4)
 	s.collaborationWake = make(chan struct{}, 1)
 	s.store.records.db.SetMaxIdleConns(1)
+	if cfg.ExecutorURL != cfg.PublicURL {
+		s.cfg.PairingCA = ""
+	}
 	s.views, err = newViewCache(cfg.Redis, string(store.secret)+cfg.PublicURL)
 	if err != nil {
 		s.cancel()
@@ -433,7 +437,7 @@ func (s *Server) addDevice(w http.ResponseWriter, r *http.Request, session brows
 	}
 	s.publish(group, event{Type: "devices"})
 	s.audit.bindingEvent(group, d.ID, "bind_generated")
-	writeJSON(w, 201, map[string]any{"device_id": d.ID, "device_token": token, "server_url": s.cfg.ExecutorURL, "projects": d.Projects, "codex_home": d.CodexHome, "codex_path": d.CodexPath, "codex_install_dir": d.CodexInstallDir, "codex_auto": d.CodexAuto})
+	writeJSON(w, 201, map[string]any{"device_id": d.ID, "device_token": token, "server_url": s.cfg.ExecutorURL, "pairing_ca": s.cfg.PairingCA, "projects": d.Projects, "codex_home": d.CodexHome, "codex_path": d.CodexPath, "codex_install_dir": d.CodexInstallDir, "codex_auto": d.CodexAuto})
 }
 func (s *Server) removeDevice(w http.ResponseWriter, r *http.Request, session browserSession) {
 	id := r.PathValue("device")

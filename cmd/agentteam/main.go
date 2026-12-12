@@ -4,7 +4,9 @@ import (
 	"agentteam/internal/control"
 	"agentteam/web"
 	"context"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"flag"
 	"fmt"
@@ -48,7 +50,23 @@ func main() {
 	if dsn := os.Getenv("AGENTTEAM_DATABASE_DSN"); dsn != "" {
 		settings.Database.DSN = dsn
 	}
-	app, err := control.New(control.Config{PublicURL: *origin, ExecutorURL: *executorOrigin, DataDir: *data, Web: web.Handler(), Database: settings.Database, Redis: settings.Redis})
+	var pairingCA string
+	if file := os.Getenv("AGENTTEAM_PAIRING_CA"); file != "" {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			log.Fatal(err)
+		}
+		block, _ := pem.Decode(raw)
+		if block == nil || block.Type != "CERTIFICATE" {
+			log.Fatal("Invalid CA certificate / CA 证书无效")
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil || !cert.IsCA {
+			log.Fatal("Invalid CA certificate / CA 证书无效")
+		}
+		pairingCA = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}))
+	}
+	app, err := control.New(control.Config{PublicURL: *origin, ExecutorURL: *executorOrigin, PairingCA: pairingCA, DataDir: *data, Web: web.Handler(), Database: settings.Database, Redis: settings.Redis})
 	if err != nil {
 		log.Fatal("Startup failed / 启动失败: ", err)
 	}

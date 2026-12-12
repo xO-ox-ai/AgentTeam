@@ -1,4 +1,8 @@
 {
+  "pair.ca.title": "这台服务器使用自签名证书",
+  "pair.ca.copy": "在下方选择运行 Codex 的电脑系统，复制对应的命令。",
+  "pair.ca.run": "在那台电脑的 PowerShell 或终端中粘贴并执行。命令会为这条 Codex 连接保存根证书，并自动验证服务器。",
+  "pair.ca.online": "回到网页，在设备列表看到「在线」即已完成。以后使用修复命令也会刷新证书。",
   "templates.systemCreator": "系统",
   "team.mineInCreate": "只显示系统和我创建的角色模板和小队",
   "app.5e8e7af57a": "删除中…",

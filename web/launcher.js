@@ -103,7 +103,7 @@ while IFS= read -r line || [ -n "$line" ]; do
   printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$line" >> "$log"
 done < "$fifo" &
 logger_pid=$!
-if [ -n "$AGENTTEAM_CA_FILE" ]; then export SSL_CERT_FILE="$AGENTTEAM_CA_FILE"; fi
+${data.pairing_ca ? 'export SSL_CERT_FILE="$AGENTTEAM_CA_FILE"' : ""}
 printf '%s\n' "$token" | "$codex" exec-server --remote "$server" --environment-id "$device" --registration-bearer-stdin > "$fifo" 2>&1 &
 executor_pid=$!
 printf '%s\n' "$executor_pid" > "$directory/executor.pid"

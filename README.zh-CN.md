@@ -36,7 +36,7 @@
 **Docker Hub** 提供已构建的 Linux AMD64 镜像。[查看镜像标签](https://hub.docker.com/r/xooooxx/agentteam/tags)
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.2
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.3
 ```
 
 **Docker Compose** 会从源码构建镜像，并将工作区保存在命名卷中。
@@ -49,12 +49,12 @@ docker compose up -d --build
 
 打开 `http://127.0.0.1:8080`，输入用户名与至少 12 个字符的密码，点击“创建账号”。
 
-**Docker 离线部署**适合不能直接拉取镜像的内网服务器。下载 Linux AMD64 镜像和校验文件，在下载目录运行以下命令。[镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.2)
+**Docker 离线部署**适合不能直接拉取镜像的内网服务器。下载 Linux AMD64 镜像和校验文件，在下载目录运行以下命令。[镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.3)
 
 ```sh
-sha256sum -c agentteam-0.2.2-linux-amd64.tar.sha256
-docker load -i agentteam-0.2.2-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.2
+sha256sum -c agentteam-0.2.3-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.3-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.3
 ```
 
 **源码运行**需要 Go 1.26 或更新版本。在项目目录运行 `go run ./cmd/agentteam`，或用 `go build -trimpath -o agentteam ./cmd/agentteam` 编译独立程序。网页资源已随程序内置。
@@ -79,33 +79,26 @@ AGENTTEAM_DATABASE_DSN=postgres://agentteam:YOUR_PASSWORD@db.example.com:5432/ag
 
 ### 让内网电脑接入
 
-通过一个 Docker 变量 **`AGENTTEAM_ENDPOINT`** 选择部署入口。Docker Run 使用 `-e` 传入。Docker Compose 在项目的 `.env` 文件中填写后执行 `docker compose up -d --build`。
+官方 Codex 直接连接另一台电脑时要求使用 HTTPS。本机回环地址也支持 HTTP。
 
-| 变量值示例 | 访问地址与部署方式 |
+| 你的部署环境 | Docker 参数怎么填 |
 | --- | --- |
-| `https://team.example.com` | 已有域名和受信任证书。沿用现有反向代理，将全部路径、WebSocket 升级和流式响应转发至 8080 端口，设备可直接绑定。 |
-| `192.168.1.10` | 只有内网 IP。Docker 自动提供 `https://192.168.1.10:8443`，使用本次部署的私有 CA 签发并续期。每台设备首次接入时需信任根证书。 |
-| `http://192.168.1.10:8080` | 可信内网中的 HTTP 网页入口。将 8080 端口发布到内网接口。远端 Codex 使用 HTTPS 或下面的 SSH 隧道。 |
+| 已有 HTTPS 域名，设备已经信任它的证书 | 保持默认 `AGENTTEAM_BUILTIN_HTTPS=false`。填写 `AGENTTEAM_ENDPOINT=https://team.example.com`，用原有反向代理将全部路径、WebSocket 和流式响应转发到 8080 端口。 |
+| 只有内网 IP，没有受信任的 HTTPS 地址 | 打开 `AGENTTEAM_BUILTIN_HTTPS=true`，填写 `AGENTTEAM_HTTPS_HOST=192.168.1.10`，将示例 IP 换成 Docker 服务器的内网 IP，并映射 8443 端口。 |
 
-**只有内网 IP 时启用内建 HTTPS。** 把示例 IP 换成 Docker 宿主机的内网 IP，升级时沿用原数据卷，以保留 CA。使用 Docker Run 时执行以下命令。
+1. **启动容器。** 使用 Compose 时，将上表中的参数填入项目的 `.env`，执行 `docker compose up -d --build`。只有内网 IP 时也可以复制下面的 Docker Run 命令。
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_ENDPOINT=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.2
-docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt
-docker exec agentteam agentteam-entrypoint ca-fingerprint
+docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.3
 ```
 
-使用 Compose 时只需填写 `AGENTTEAM_ENDPOINT=192.168.1.10`。启动后用 `docker compose cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt` 导出根证书，用 `docker compose exec agentteam agentteam-entrypoint ca-fingerprint` 查看 SHA-256 文件校验值。通过可信渠道把公开的 `agentteam-root.crt` 交给设备使用者，并核对文件校验值。CA 私钥留在服务器。
+2. **打开管理网页。** 已有受信任域名时，直接打开域名。使用内建 HTTPS 时，在 Docker 服务器执行下面的命令，把打印出的命令复制到打开网页的电脑上，用 PowerShell 执行。Mac 或 Linux 将末尾的 `windows` 换成 `macos` 或 `linux`。命令会将本次部署的根证书加入浏览器电脑的用户或系统信任库。随后打开 `https://192.168.1.10:8443`。使用 Compose 时改用 `docker compose exec -T agentteam agentteam-entrypoint browser-trust windows`。如果单位管理的浏览器使用单独的信任库，可用 `docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt` 导出公开根证书并导入浏览器。
 
-**让 Codex 设备信任证书。** 将已核对的证书放在设备上的固定位置。Windows 在 PowerShell 里先运行第一行，对照服务器输出核对校验值，再执行后两行，并在同一窗口运行网页给出的绑定命令。根证书导入当前 Windows 用户的信任库后，Edge 和下载绑定脚本的 PowerShell 都可使用。
-
-```powershell
-Get-FileHash ./agentteam-root.crt -Algorithm SHA256
-Import-Certificate -FilePath ./agentteam-root.crt -CertStoreLocation Cert:\CurrentUser\Root
-$env:AGENTTEAM_CA_FILE = (Resolve-Path ./agentteam-root.crt).Path
+```sh
+docker exec agentteam agentteam-entrypoint browser-trust windows
 ```
 
-Linux 用 `sha256sum ./agentteam-root.crt` 核对，macOS 用 `shasum -a 256 ./agentteam-root.crt` 核对。仅用 CLI 绑定时，在绑定前执行 `export AGENTTEAM_CA_FILE="/证书的绝对路径/agentteam-root.crt"`。绑定脚本通过 `SSL_CERT_FILE` 将证书路径传入官方执行器，Windows 登录后重连会沿用该路径。浏览器所在的设备还需将同一根证书导入浏览器使用的系统或浏览器信任库。打开 HTTPS 地址，添加终端，再以平时使用 Codex 的系统账号执行绑定命令。
+3. **绑定设备。** 在网页选择「添加设备」，复制对应系统的命令，到运行 Codex 的电脑上粘贴执行。开启内建 HTTPS 时，命令自带公开根证书，自动为执行器配置信任。「修复连接」命令也会刷新证书。设备列表显示「在线」即已完成。升级容器时，沿用原数据卷。
 
 **家里只用一台电脑。** 如果 AgentTeam、浏览器和 Codex 都在同一台电脑上，按上面的命令启动容器，打开 `http://127.0.0.1:8080` 即可，无需域名、证书或反向代理。首次使用时，在网页添加终端，再以平时使用 Codex 的系统账号运行绑定命令。支持 Codex 命令行。Linux/macOS 仅使用 CLI 时，需在同一用户和 Codex 配置目录下保持 `codex app-server --listen unix://` 运行。
 

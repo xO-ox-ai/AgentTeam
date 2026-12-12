@@ -12,3 +12,4 @@
 !deploy/
 !deploy/entrypoint.sh
 !deploy/Caddyfile
+!deploy/browser-trust.sh

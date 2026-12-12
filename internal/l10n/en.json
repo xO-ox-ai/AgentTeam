@@ -1,4 +1,8 @@
 {
+  "pair.ca.title": "Connect using this server’s private certificate",
+  "pair.ca.copy": "Copy the command below for the computer that runs Codex.",
+  "pair.ca.run": "Run it in PowerShell or Terminal on that computer. It saves this server’s certificate for the Codex connection and verifies the server automatically.",
+  "pair.ca.online": "Return here and check that the device is online. The repair command also refreshes the certificate.",
   "templates.systemCreator": "System",
   "team.mineInCreate": "Show system and my role templates and teams",
   "app.5e8e7af57a": "Deleting…",

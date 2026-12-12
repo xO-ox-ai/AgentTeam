@@ -1132,6 +1132,7 @@ function renderDiagnostics(){
 function showPairing(data,path){
  $("device-form").hidden=true;$("pairing").hidden=false;$("pair-token").value=data.device_token;
  const location=path===undefined?(data.codex_install_dir || (data.codex_auto ? "" : data.codex_path) || ""):path;
+ $("pair-ca-help").hidden=!data.pairing_ca;
  state.pairingCommands={"pair-powershell":powershellPairing(data,location),"pair-shell":shellPairing(data,location)};
  $("pair-powershell").textContent=tr("app.0c5e70ad77");
  $("pair-shell").textContent=tr("app.f843a7b684");
@@ -1610,13 +1611,22 @@ function splitCodexLocation(value){
 function powershellPairing(data,location){
  const server=data.server_url.replace(/\/$/,"");
  const config="@{server="+psQuote(server)+";device="+psQuote(data.device_id)+";token="+psQuote(data.device_token)+
-   ";caFile=$env:AGENTTEAM_CA_FILE;location="+psQuote(cleanCodexLocation(location))+";codexHome="+psQuote(data.codex_home || "")+
+   ";location="+psQuote(cleanCodexLocation(location))+";codexHome="+psQuote(data.codex_home || "")+
    ";autoReconnect="+(data.auto_reconnect===false?"$false":"$true")+(data.recovery===true?";recovery=$true":"")+"}";
- const download="(Invoke-WebRequest -UseBasicParsing -Uri "+psQuote(server+"/"+language+"/windows-bind.json")+
+ const trust = data.pairing_ca ? [
+   "  $caDir=Join-Path $env:LOCALAPPDATA 'AgentTeam/trust'",
+   "  [IO.Directory]::CreateDirectory($caDir) | Out-Null",
+   "  $wh.caFile=Join-Path $caDir "+psQuote(data.device_id+".crt"),
+   "  [IO.File]::WriteAllBytes($wh.caFile,[Convert]::FromBase64String("+psQuote(btoa(data.pairing_ca))+"))"
+ ] : [];
+ const download=data.pairing_ca
+   ? "(& { $body = & curl.exe --fail --silent --show-error --ssl-revoke-best-effort --max-time 20 --cacert $wh.caFile "+psQuote(server+"/"+language+"/windows-bind.json")+"; if ($LASTEXITCODE) { throw 'TLS download failed / TLS 下载失败' }; $body -join [Environment]::NewLine })"
+   : "(Invoke-WebRequest -UseBasicParsing -Uri "+psQuote(server+"/"+language+"/windows-bind.json")+
    " -MaximumRedirection 0 -TimeoutSec 20 -ErrorAction Stop).Content";
  return [
   "& {",
   "  $wh="+config,
+  ...trust,
   "  function Send-BindingStage($stage) { try { $null = Invoke-WebRequest -UseBasicParsing -Method Post -Uri ($wh.server+'/cloud/environment/'+$wh.device+'/binding-stage/'+$stage) -Headers @{Authorization=('Bearer '+$wh.token)} -MaximumRedirection 0 -TimeoutSec 2 -ErrorAction Stop } catch {} }",
   "  Send-BindingStage 'bind_windows_started'",
   "  try { $bundle="+download+" | ConvertFrom-Json -ErrorAction Stop }",
@@ -1632,6 +1642,12 @@ function powershellPairing(data,location){
 function shellPairing(data,location){
  const path=cleanCodexLocation(location);
   return `agentteam_connect() (
+  ${data.pairing_ca ? `umask 077
+  agentteam_cert_dir="$HOME/.local/share/agentteam/trust"
+  mkdir -p "$agentteam_cert_dir" || return 1
+  AGENTTEAM_CA_FILE="$agentteam_cert_dir"/${shellQuote(data.device_id+".crt")}
+  printf '%s' ${shellQuote(data.pairing_ca)} > "$AGENTTEAM_CA_FILE" || return 1
+  export AGENTTEAM_CA_FILE CURL_CA_BUNDLE="$AGENTTEAM_CA_FILE"` : ""}
   agentteam_report() {
     printf '%s\\n' ${shellQuote("Authorization: Bearer "+data.device_token)} | curl -q -fsS --max-time 2 -X POST -H @- ${shellQuote(data.server_url.replace(/\/$/,"")+"/cloud/environment/"+data.device_id+"/binding-stage/")}"$1" >/dev/null 2>&1 || :
   }
