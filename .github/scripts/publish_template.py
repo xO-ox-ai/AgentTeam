@@ -67,6 +67,7 @@ def publish():
     except (ValueError, TypeError, AttributeError, RecursionError):
         send(f"/issues/{number}/comments", {"body": "Please submit a new template issue with the exported JSON as its body. 模板格式无效，请使用导出的 JSON 重新提交。"}, "POST")
         return
+    doc["github_author"] = issue["user"]["login"]
     slug = re.sub("[^a-z0-9]+", "-", doc["name"].lower()).strip("-")[:60] or "template"
     path = f"community/{directory}/{number}-{slug}.json"
     content = (json.dumps(doc, ensure_ascii=False, indent=2) + "\n").encode()
