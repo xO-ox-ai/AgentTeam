@@ -8,7 +8,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -24,11 +23,11 @@ import (
 )
 
 type Config struct {
-	Database           DatabaseConfig
-	DataDir, PublicURL string
-	Redis              RedisConfig
-	Web                http.Handler
-	AccessLogger       *slog.Logger
+	Database                        DatabaseConfig
+	DataDir, PublicURL, ExecutorURL string
+	Redis                           RedisConfig
+	Web                             http.Handler
+	AccessLogger                    *slog.Logger
 }
 type browserSession struct {
 	Group, CSRF string
@@ -97,15 +96,28 @@ type Server struct {
 	handler     http.Handler
 }
 
+func parseOrigin(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || u.Path != "" && u.Path != "/" || u.User != nil || u.ForceQuery || u.RawQuery != "" || u.Fragment != "" {
+		return "", errors.New("public URL must be an absolute origin")
+	}
+	if u.Scheme != "https" && u.Scheme != "http" {
+		return "", errors.New("public URL must use HTTP or HTTPS / 服务地址必须使用 HTTP 或 HTTPS")
+	}
+	return strings.TrimRight(raw, "/"), nil
+}
+
 func New(cfg Config) (*Server, error) {
-	u, err := url.Parse(cfg.PublicURL)
-	if err != nil || u.Host == "" || u.Path != "" && u.Path != "/" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return nil, errors.New("public URL must be an absolute origin")
+	var err error
+	cfg.PublicURL, err = parseOrigin(cfg.PublicURL)
+	if err != nil {
+		return nil, err
 	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && isLoopback(u.Hostname())) {
-		return nil, errors.New("public URL requires HTTPS (HTTP allowed on loopback)")
+	if cfg.ExecutorURL == "" {
+		cfg.ExecutorURL = cfg.PublicURL
+	} else if cfg.ExecutorURL, err = parseOrigin(cfg.ExecutorURL); err != nil {
+		return nil, err
 	}
-	cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
 	store, err := openStore(cfg.DataDir, cfg.Database)
 	if err != nil {
 		return nil, err
@@ -208,7 +220,7 @@ func New(cfg Config) (*Server, error) {
 	mux.HandleFunc("POST /cloud/environment/{device}/validate", s.validate)
 	mux.HandleFunc("GET /relay/{device}", s.executorSocket)
 	if cfg.Web != nil {
-		for _, route := range []string{"/{$}", "/index.html", "/en/messages.json", "/zh-CN/messages.json", "/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/collaboration.js", "/collaboration-chat.js", "/collaboration-json.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/windows-bind.json", "/en/windows-bind.json", "/zh-CN/windows-bind.json", "/style.css", "/brand/{asset}"} {
+		for _, route := range []string{"/{$}", "/index.html", "/en/messages.json", "/zh-CN/messages.json", "/browser.js", "/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/collaboration.js", "/collaboration-chat.js", "/collaboration-json.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/windows-bind.json", "/en/windows-bind.json", "/zh-CN/windows-bind.json", "/style.css", "/brand/{asset}"} {
 			mux.Handle("GET "+route, cfg.Web)
 		}
 	}
@@ -217,10 +229,6 @@ func New(cfg Config) (*Server, error) {
 		s.handler = observability.Access(cfg.AccessLogger, s.handler)
 	}
 	return s, nil
-}
-func isLoopback(host string) bool {
-	ip := net.ParseIP(host)
-	return host == "localhost" || ip != nil && ip.IsLoopback()
 }
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.ServeHTTP(w, r) }
 func (s *Server) headers(next http.Handler) http.Handler {
@@ -425,7 +433,7 @@ func (s *Server) addDevice(w http.ResponseWriter, r *http.Request, session brows
 	}
 	s.publish(group, event{Type: "devices"})
 	s.audit.bindingEvent(group, d.ID, "bind_generated")
-	writeJSON(w, 201, map[string]any{"device_id": d.ID, "device_token": token, "server_url": s.cfg.PublicURL, "projects": d.Projects, "codex_home": d.CodexHome, "codex_path": d.CodexPath, "codex_install_dir": d.CodexInstallDir, "codex_auto": d.CodexAuto})
+	writeJSON(w, 201, map[string]any{"device_id": d.ID, "device_token": token, "server_url": s.cfg.ExecutorURL, "projects": d.Projects, "codex_home": d.CodexHome, "codex_path": d.CodexPath, "codex_install_dir": d.CodexInstallDir, "codex_auto": d.CodexAuto})
 }
 func (s *Server) removeDevice(w http.ResponseWriter, r *http.Request, session browserSession) {
 	id := r.PathValue("device")
@@ -600,7 +608,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	s.publish(d.Group, event{Type: "devices", DeviceID: d.ID})
 	s.audit.bindingEvent(d.Group, d.ID, "bind_registered")
-	wsURL := strings.Replace(s.cfg.PublicURL, "http", "ws", 1) + "/relay/" + d.ID + "?registration=" + url.QueryEscape(reg.ID) + "&ticket=" + url.QueryEscape(reg.Ticket)
+	wsURL := strings.Replace(s.cfg.ExecutorURL, "http", "ws", 1) + "/relay/" + d.ID + "?registration=" + url.QueryEscape(reg.ID) + "&ticket=" + url.QueryEscape(reg.Ticket)
 	writeJSON(w, 200, map[string]string{"environment_id": d.ID, "url": wsURL, "security_profile": noise.Profile, "executor_registration_id": reg.ID})
 }
 func (s *Server) validate(w http.ResponseWriter, r *http.Request) {

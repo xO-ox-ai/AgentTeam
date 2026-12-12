@@ -1,12 +1,15 @@
 services:
   agentteam:
     build: .
-    image: ${AGENTTEAM_IMAGE:-agentteam:0.2.1}
+    image: ${AGENTTEAM_IMAGE:-agentteam:0.2.2}
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:8080"
+      - "${AGENTTEAM_BIND_IP:-127.0.0.1}:8080:8080"
+      - "8443:8443"
     command: ["-listen", "0.0.0.0:8080", "-origin", "${AGENTTEAM_ORIGIN:-http://127.0.0.1:8080}", "-data", "/data"]
     environment:
+      AGENTTEAM_ENDPOINT: ${AGENTTEAM_ENDPOINT:-}
+      AGENTTEAM_EXECUTOR_ORIGIN: ${AGENTTEAM_EXECUTOR_ORIGIN:-}
       AGENTTEAM_CONFIG: ${AGENTTEAM_CONFIG:-}
       AGENTTEAM_DATABASE_DSN: ${AGENTTEAM_DATABASE_DSN:-}
     volumes:

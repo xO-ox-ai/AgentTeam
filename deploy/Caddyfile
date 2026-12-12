@@ -1,0 +1,13 @@
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+	default_sni {$AGENTTEAM_HTTPS_HOST}
+}
+
+https://{$AGENTTEAM_TLS_SITE}:8443 {
+	tls internal
+	reverse_proxy 127.0.0.1:8080 {
+		flush_interval -1
+	}
+}

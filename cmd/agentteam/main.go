@@ -19,7 +19,8 @@ import (
 
 func main() {
 	addr := flag.String("listen", "127.0.0.1:8080", "HTTP listener / HTTP 监听地址")
-	origin := flag.String("origin", "http://127.0.0.1:8080", "public HTTPS origin or local loopback URL / 外部 HTTPS 地址或本机回环地址")
+	origin := flag.String("origin", "http://127.0.0.1:8080", "public HTTP or HTTPS origin / 用户访问服务的 HTTP 或 HTTPS 地址")
+	executorOrigin := flag.String("executor-origin", os.Getenv("AGENTTEAM_EXECUTOR_ORIGIN"), "Codex registration and relay origin, defaults to -origin / Codex 注册与中继地址，默认使用 -origin")
 	data := flag.String("data", "data", "private persistent state directory / 私有数据目录")
 	configPath := flag.String("config", os.Getenv("AGENTTEAM_CONFIG"), "Storage configuration JSON / 存储配置文件")
 	flag.Usage = func() {
@@ -47,7 +48,7 @@ func main() {
 	if dsn := os.Getenv("AGENTTEAM_DATABASE_DSN"); dsn != "" {
 		settings.Database.DSN = dsn
 	}
-	app, err := control.New(control.Config{PublicURL: *origin, DataDir: *data, Web: web.Handler(), Database: settings.Database, Redis: settings.Redis})
+	app, err := control.New(control.Config{PublicURL: *origin, ExecutorURL: *executorOrigin, DataDir: *data, Web: web.Handler(), Database: settings.Database, Redis: settings.Redis})
 	if err != nil {
 		log.Fatal("Startup failed / 启动失败: ", err)
 	}

@@ -374,7 +374,7 @@ function Save-Resume{
  $payload | Add-Member -NotePropertyName package_family -NotePropertyValue $family -Force
  $secretBytes=[Text.Encoding]::UTF8.GetBytes($token)
  try{$protected=[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($secretBytes,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))}finally{[Array]::Clear($secretBytes,0,$secretBytes.Length)}
- $saved=@{version=1;codex=$payload.codex;home=$payload.home;server=$payload.server;device=$payload.device;directory=$directory;token_dpapi=$protected;package_family=$family;auto_reconnect=$true;registration_mode=$payload.registration_mode;requires_package_context=($family -and (Test-AgentTeamPackagePath $payload.codex))}
+ $saved=@{version=1;ca_file=$payload.ca_file;codex=$payload.codex;home=$payload.home;server=$payload.server;device=$payload.device;directory=$directory;token_dpapi=$protected;package_family=$family;auto_reconnect=$true;registration_mode=$payload.registration_mode;requires_package_context=($family -and (Test-AgentTeamPackagePath $payload.codex))}
  $saved | ConvertTo-Json -Compress | Set-Content -LiteralPath ($configFile+'.tmp') -Encoding UTF8;Move-Item -LiteralPath ($configFile+'.tmp') -Destination $configFile -Force
  $powershell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
  $arguments='-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File '+(Quote-Argument $workerFile)+' -Resume -OpenDesktop'
@@ -495,6 +495,7 @@ try{
   $start.WorkingDirectory=Split-Path $payload.codex -Parent;$start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.RedirectStandardInput=$true;$start.RedirectStandardOutput=$true;$start.RedirectStandardError=$true
   # A shared relaunch may select another port; the byte bridge must read the current record.
   $start.EnvironmentVariables.Remove('CODEX_APP_SERVER_WS_URL')
+  if($payload.ca_file){$start.EnvironmentVariables['SSL_CERT_FILE']=[string]$payload.ca_file}
   if($payload.registration_mode -eq 'legacy-loopback'){$start.EnvironmentVariables['CODEX_API_KEY']=$token;$start.EnvironmentVariables.Remove('CODEX_ACCESS_TOKEN')}
   $child=New-Object Diagnostics.Process;$child.StartInfo=$start;if(-not $child.Start()){throw '@@binding.f09a5712e3@@'}
   $record.executor_pid=$child.Id;$record.executor_started=$child.StartTime.ToUniversalTime().Ticks.ToString()

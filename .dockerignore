@@ -11,3 +11,4 @@
 !THIRD_PARTY_NOTICES.txt
 !deploy/
 !deploy/entrypoint.sh
+!deploy/Caddyfile

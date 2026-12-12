@@ -1,3 +1,4 @@
+import { requestID } from "./browser.js";
 import { tr } from "./i18n.js";
 export const roleFormat = "agentteam.role.v1";
 export const teamFormat = "agentteam.team.v1";
@@ -95,7 +96,7 @@ export function downloadDocument(doc) {
 export async function startTeamGeneration(api,job,device,goal,isCurrent,context) {
   const text = tr("collaboration-json.62122ab8ad")+teamGuide+tr("collaboration-json.26d0ad8870")+JSON.stringify(teamExample)+tr("collaboration-json.1dc3cc6f5e")+JSON.stringify(context)+tr("collaboration-json.99bd53e6ef")+goal;
   job.device = device.id;
-  job.message = crypto.randomUUID();
+  job.message = requestID();
     const thread = await api("/api/threads",{method:"POST",body:{device_id:job.device,project_id:""}});
     job.thread = thread.id;
     if (!isCurrent()) return;

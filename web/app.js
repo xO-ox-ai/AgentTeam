@@ -1,3 +1,4 @@
+import { requestID, copyText } from "./browser.js";
 import { language, tr } from "./i18n.js";
 import { createClientAdapters, clientConnectionStages } from "./clients.js";
 import { posixBackground, posixDiscovery } from "./launcher.js";
@@ -989,7 +990,7 @@ async function sendCodexMessage(t,input,images){
       previous?.input === input && JSON.stringify(previous.images || [])===JSON.stringify(images)
         && files.length === 0
         ? previous
-        : { input, ...(images.length?{images}:{}), ...(modelSelection?{model_selection:modelSelection}:{}), files, request_id: crypto.randomUUID(),client_sent_at:new Date().toISOString() };
+        : { input, ...(images.length?{images}:{}), ...(modelSelection?{model_selection:modelSelection}:{}), files, request_id: requestID(),client_sent_at:new Date().toISOString() };
   if(state.inflight.has(key) || state.preparingImages.has(key))return;
   state.inflight.add(key);renderModelControls();
   state.lastError=null;
@@ -1085,7 +1086,7 @@ for(const [id,target] of [["copy-powershell","pair-powershell"],["copy-shell","p
   const command=state.pairingCommands[target];
   if(!command){toast(tr("app.c695a182c1"));return;}
   try{
-    await navigator.clipboard.writeText(command);
+    await copyText(command);
     reportBinding(target === "pair-shell" ? "bind_copy_shell" : "bind_copy_windows");
     toast(tr("app.a422d6241e"));
   }catch{reportBinding("bind_copy_failed");toast(tr("app.0eee80e6b6"));}
@@ -1383,7 +1384,7 @@ async function persistThreadSetting(t,change,rollback=()=>{}){
  if(t.draft)return;
  const key=`${t.device_id}/${t.id}`,entry=state.settingsEntries.get(key) || {},generation=state.generation;
  if(entry.pending)return;
- const command={...change,change_id:crypto.randomUUID(),expected_revision:entry.data?.revision || t.execution_settings?.revision || ""};
+ const command={...change,change_id:requestID(),expected_revision:entry.data?.revision || t.execution_settings?.revision || ""};
  entry.sequence=(entry.sequence || 0)+1;entry.loading=null;entry.pending=command;entry.error=null;state.settingsEntries.set(key,entry);renderModelControls();
  try{
   const data=await api(`/api/threads/${encodeURIComponent(t.device_id)}/${encodeURIComponent(t.id)}/settings`,{method:"PATCH",body:command});
@@ -1609,7 +1610,7 @@ function splitCodexLocation(value){
 function powershellPairing(data,location){
  const server=data.server_url.replace(/\/$/,"");
  const config="@{server="+psQuote(server)+";device="+psQuote(data.device_id)+";token="+psQuote(data.device_token)+
-   ";location="+psQuote(cleanCodexLocation(location))+";codexHome="+psQuote(data.codex_home || "")+
+   ";caFile=$env:AGENTTEAM_CA_FILE;location="+psQuote(cleanCodexLocation(location))+";codexHome="+psQuote(data.codex_home || "")+
    ";autoReconnect="+(data.auto_reconnect===false?"$false":"$true")+(data.recovery===true?";recovery=$true":"")+"}";
  const download="(Invoke-WebRequest -UseBasicParsing -Uri "+psQuote(server+"/"+language+"/windows-bind.json")+
    " -MaximumRedirection 0 -TimeoutSec 20 -ErrorAction Stop).Content";
@@ -1657,7 +1658,7 @@ $("probe-device").addEventListener("click",async()=>{
 $("copy-diagnostics").addEventListener("click",async()=>{
  const d=state.devices.find(d=>d.id===state.selected?.device_id);
  const report={device_id:d?.id,thread_id:state.selected?.id,health:d?.health,web_connected:state.webOnline,last_event_at:state.lastEventAt,error:state.lastError,deliveries:state.selected?.deliveries?.map(({payload_hash,error,...r})=>r)};
- try{await navigator.clipboard.writeText(JSON.stringify(report,null,2));toast(tr("app.d7a9e1bf86"));}catch{toast(tr("app.9490052148"));}
+ try{await copyText(JSON.stringify(report,null,2));toast(tr("app.d7a9e1bf86"));}catch{toast(tr("app.9490052148"));}
 });
 setInterval(()=>{
  if(state.lastEventAt && Date.now()-new Date(state.lastEventAt)>45000)setConnection(false);

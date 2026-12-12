@@ -267,7 +267,9 @@ try {
   $agentteamBackground = New-Object Diagnostics.Process
   $agentteamBackground.StartInfo = $agentteamStart
   if (-not $agentteamBackground.Start()) { throw '@@binding.96754c7386@@' }
-  $agentteamPayload = @{registration_mode=$agentteamAuthMode;codex=$agentteamCodex;home=[string]$agentteamConfig.codexHome;server=$agentteamServer;device=$agentteamDevice;directory=$agentteamDirectory;auto_reconnect=[bool]$agentteamConfig.autoReconnect;token=[string]$agentteamConfig.token} | ConvertTo-Json -Compress
+  $agentteamCA = ''
+  if($agentteamConfig.caFile){$agentteamCA=(Get-Item -LiteralPath $agentteamConfig.caFile -ErrorAction Stop).FullName}
+  $agentteamPayload = @{ca_file=$agentteamCA;registration_mode=$agentteamAuthMode;codex=$agentteamCodex;home=[string]$agentteamConfig.codexHome;server=$agentteamServer;device=$agentteamDevice;directory=$agentteamDirectory;auto_reconnect=[bool]$agentteamConfig.autoReconnect;token=[string]$agentteamConfig.token} | ConvertTo-Json -Compress
   $agentteamBackground.StandardInput.WriteLine($agentteamPayload)
   $agentteamBackground.StandardInput.Close()
   $agentteamReady = $null

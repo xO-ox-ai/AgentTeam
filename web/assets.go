@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-//go:embed brand index.html i18n.js app.js clients.js launcher.js collaboration-json.js collaboration.js collaboration-chat.js collaboration-pixels.js collaboration-workflow.js style.css collaboration.css *.ps1
+//go:embed brand index.html i18n.js browser.js app.js clients.js launcher.js collaboration-json.js collaboration.js collaboration-chat.js collaboration-pixels.js collaboration-workflow.js style.css collaboration.css *.ps1
 var assets embed.FS
 
 func Handler() http.Handler {
@@ -51,7 +51,7 @@ func Handler() http.Handler {
 		})
 	}
 	files := http.FileServerFS(assets)
-	for _, path := range []string{"/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/style.css", "/collaboration-json.js", "/collaboration.js", "/collaboration-chat.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/brand/agentteam-mark.svg"} {
+	for _, path := range []string{"/browser.js", "/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/style.css", "/collaboration-json.js", "/collaboration.js", "/collaboration-chat.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/brand/agentteam-mark.svg"} {
 		mux.Handle("GET "+path, files)
 	}
 	return mux

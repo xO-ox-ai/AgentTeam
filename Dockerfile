@@ -9,15 +9,18 @@ COPY internal ./internal
 COPY web ./web
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -buildvcs=false -ldflags="-s -w" -o /agentteam ./cmd/agentteam
 
+FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS https
 FROM redis:7.4.12-alpine
 RUN apk add --no-cache ca-certificates tzdata && addgroup -g 10001 agentteam && adduser -D -H -u 10001 -G agentteam agentteam && mkdir -p /data && chmod 0700 /data && chown agentteam:agentteam /data
-LABEL org.opencontainers.image.source="https://github.com/xO-ox-ai/AgentTeam" org.opencontainers.image.licenses="MIT" org.opencontainers.image.version="0.2.1"
+LABEL org.opencontainers.image.source="https://github.com/xO-ox-ai/AgentTeam" org.opencontainers.image.licenses="MIT" org.opencontainers.image.version="0.2.2"
 COPY LICENSE THIRD_PARTY_NOTICES.txt /usr/share/licenses/agentteam/
 COPY --from=build /agentteam /usr/local/bin/agentteam
+COPY --from=https /usr/bin/caddy /usr/local/bin/caddy
+COPY deploy/Caddyfile /etc/agentteam/Caddyfile
 USER 10001:10001
 WORKDIR /data
 VOLUME ["/data"]
-EXPOSE 8080
+EXPOSE 8080 8443
 ENV AGENTTEAM_REDIS_ADDRESS=127.0.0.1:6379
 COPY --chmod=755 deploy/entrypoint.sh /usr/local/bin/agentteam-entrypoint
 ENTRYPOINT ["/usr/local/bin/agentteam-entrypoint"]

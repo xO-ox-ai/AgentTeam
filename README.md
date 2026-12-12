@@ -36,7 +36,7 @@ Open a role version you authored, or select a team you created, then choose **Sh
 **Docker Hub** provides the prebuilt Linux AMD64 image. [Browse image tags](https://hub.docker.com/r/xooooxx/agentteam/tags)
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.1
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.2
 ```
 
 **Docker Compose** builds the image from this repository and stores your workspace in a named volume.
@@ -49,12 +49,12 @@ docker compose up -d --build
 
 Open `http://127.0.0.1:8080`, enter a username and a password of at least 12 characters, then choose **Create account**.
 
-**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.1)
+**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.2)
 
 ```sh
-sha256sum -c agentteam-0.2.1-linux-amd64.tar.sha256
-docker load -i agentteam-0.2.1-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.1
+sha256sum -c agentteam-0.2.2-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.2-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.2
 ```
 
 **From source** with Go 1.26 or later, run `go run ./cmd/agentteam`. To build a standalone executable, run `go build -trimpath -o agentteam ./cmd/agentteam`. Web assets ship inside the executable.
@@ -79,33 +79,51 @@ On first upgrade, the service imports the previous `state.json` into SQL. Switch
 
 ### Connect computers on your LAN
 
+Choose a Docker entry point with **`AGENTTEAM_ENDPOINT`**. Pass it with `docker run -e`, or put it in the Compose project's `.env` and run `docker compose up -d --build`.
+
+| Value | Address and setup |
+| --- | --- |
+| `https://team.example.com` | Your existing reverse proxy serves the trusted certificate. Forward all paths, WebSocket upgrades and streaming to port 8080. Devices can pair directly. |
+| `192.168.1.10` | Docker serves `https://192.168.1.10:8443` and renews the certificate using this deployment’s private CA. Each device needs the public root certificate once. |
+| `http://192.168.1.10:8080` | Serve the web UI over HTTP on a trusted LAN. Publish port 8080 on the LAN interface. Remote Codex requires HTTPS or the SSH tunnel below. |
+
+**LAN IP with built-in HTTPS.** Replace the example IP with the Docker host’s IP. Keep the data volume on upgrade to retain the CA. With Docker Run:
+
+```sh
+docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_ENDPOINT=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.2
+docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt
+docker exec agentteam agentteam-entrypoint ca-fingerprint
+```
+
+With Compose, set only `AGENTTEAM_ENDPOINT=192.168.1.10`. Use `docker compose cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt` and `docker compose exec agentteam agentteam-entrypoint ca-fingerprint` after startup. Transfer the public `agentteam-root.crt` to the device through a trusted channel and compare its SHA-256 file hash against the value from the server. Keep the CA private keys on the server.
+
+**Pair a Codex device.** Keep the verified certificate at a permanent path. On Windows, run the first line to compare the hash, then run the other two lines in the same PowerShell session where you will run the pairing command. Importing the root trusts this CA for the current Windows user, including Edge and the PowerShell bootstrap.
+
+```powershell
+Get-FileHash ./agentteam-root.crt -Algorithm SHA256
+Import-Certificate -FilePath ./agentteam-root.crt -CertStoreLocation Cert:\CurrentUser\Root
+$env:AGENTTEAM_CA_FILE = (Resolve-Path ./agentteam-root.crt).Path
+```
+
+On Linux check with `sha256sum ./agentteam-root.crt`, or on macOS with `shasum -a 256 ./agentteam-root.crt`. For CLI pairing, run `export AGENTTEAM_CA_FILE="/absolute/path/to/agentteam-root.crt"` before the pairing command. The worker passes this path to the official executor as `SSL_CERT_FILE`. Windows reconnects reuse the saved path. Browsers also need the verified root in their browser or system trust store. Open the HTTPS address, add a device and run its pairing command under the OS account that uses Codex.
+
 **One computer at home.** If AgentTeam, your browser and Codex all run on the same computer, start the container as shown above and open `http://127.0.0.1:8080`. No domain, certificate or reverse proxy is needed. Add a device in the web UI and run its pairing command as the OS user who runs Codex. The Codex CLI is supported. On CLI-only Linux/macOS, keep `codex app-server --listen unix://` running under the same user and Codex home.
 
-**A home server and a separate PC.** The default Docker port is reachable only on the server itself. AgentTeam 0.2.1 accepts an HTTP origin only on loopback, so `http://192.168.1.10:8080` is unsupported even on the same Wi-Fi. If you already use SSH to reach the server, keep the default deployment and run this on the PC that will run the browser and Codex (replace the user and IP, and leave the terminal open):
+**Open the web UI over home Wi-Fi.** The browser accepts HTTP and HTTPS. To publish the web UI on a trusted LAN, put the following in `.env` beside `compose.yaml`, replace the example IP with the server’s IP and run `docker compose up -d --build`. Open `http://192.168.1.10:8080` on your phone or computer. HTTP sends your password and session cookie without transport encryption. Use HTTPS on shared or untrusted networks.
+
+```dotenv
+AGENTTEAM_BIND_IP=0.0.0.0
+AGENTTEAM_ENDPOINT=http://192.168.1.10:8080
+AGENTTEAM_EXECUTOR_ORIGIN=http://127.0.0.1:8080
+```
+
+**Connect Codex.** The first address is for browsers. The executor address is used by the pairing command and relay. With Codex on the server, the loopback address above works directly. On another PC the official Codex executor requires HTTPS for a non-loopback address. If you already use SSH, run the following on that PC, keep it open, then run the pairing command there. The browser can continue using the LAN IP.
 
 ```sh
 ssh -N -L 127.0.0.1:8080:127.0.0.1:8080 user@192.168.1.10
 ```
 
-Open `http://127.0.0.1:8080` on that PC and pair it as above. Local port 8080 must be free. If the browser and Codex run on different clients, each needs its own tunnel while using the service.
-
-**An address shared by phones and PCs.** Use HTTPS for direct LAN access. If your home server or NAS already provides a reverse proxy with a trusted certificate, reuse it. The Caddy configuration below is one option.
-
-1. Give the server a hostname your browsers and Codex PCs can resolve. Configure an HTTPS reverse proxy on the same host. For an internal CA, install its root certificate in the trust stores used by both browsers and the Codex clients.
-2. Set `AGENTTEAM_ORIGIN=https://team.example.com` in a `.env` file beside `compose.yaml`, substituting your hostname. Run `docker compose up -d --build`. With the standalone executable, run `./agentteam -listen 127.0.0.1:8080 -origin https://team.example.com -data ./data`.
-3. Forward all paths to `127.0.0.1:8080`, including WebSocket upgrades and streaming responses. A Caddy site for an internal CA can look like this:
-
-```caddyfile
-team.example.com {
-    tls internal
-    reverse_proxy 127.0.0.1:8080 {
-        flush_interval -1
-    }
-}
-```
-
-4. Open the HTTPS address, sign in and add a device. Run its pairing command on the **target PC**, under the same OS account that uses Codex. Treat the command as a device credential. On Windows, save your work before restarting the selected Codex desktop. For CLI-only Linux/macOS, keep a shared `codex app-server --listen unix://` running under the same user and Codex home.
-5. Wait for the device to come online, sync its history and open a thread. Remove a device in the workspace to revoke its access.
+If a trusted HTTPS proxy is available, set `AGENTTEAM_EXECUTOR_ORIGIN` to its HTTPS URL and pair directly. The standalone binary also accepts `-executor-origin`. When omitted, the executor uses the browser origin.
 
 Registration is open to people who can reach your deployment. Use a private LAN or restrict access at the reverse proxy as appropriate. For a backup, stop the service and copy the entire data volume, including its keys. Keep a single service instance per volume.
 
