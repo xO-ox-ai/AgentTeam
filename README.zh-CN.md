@@ -63,6 +63,14 @@ team.example.com {
 
 注册默认向能访问此服务的人开放。可通过内网或反向代理限定访问范围。备份时停服并备份整个数据卷，包括里面的密钥。一个数据卷供一个服务实例使用。
 
+### 认识更多智能体协作项目
+
+如果你喜欢在像素办公室里安排分工，也可以看看这三个项目怎样处理角色、流程和编程任务。
+
+- 想用代码给智能体分配角色、组织小队，可以看看 [CrewAI](https://github.com/crewAIInc/crewAI)。
+- 想让工作流暂停等待人工决定，再从保存的状态继续，可以看看 [LangGraph](https://github.com/langchain-ai/langgraph)。
+- 对能动手完成软件开发任务的编程智能体感兴趣，可以看看 [OpenHands](https://github.com/OpenHands/OpenHands)。
+
 ### 一起改进
 
 欢迎通过 [Issues](https://github.com/xO-ox-ai/AgentTeam/issues) 提交问题或建议新的固定小队。要提交修改，可 Fork 仓库，在分支上开发后发起 Pull Request。提交前运行 `go test ./...` 和 `go vet ./...`。将 `AGENTTEAM_CODEX_EXE` 设为兼容的官方 Codex 可执行文件路径，可运行使用隔离配置目录和本地模型测试服务的 `TestOfficialExecutorEndToEnd`。

@@ -63,6 +63,14 @@ team.example.com {
 
 Registration is open to people who can reach your deployment. Use a private LAN or restrict access at the reverse proxy as appropriate. For a backup, stop the service and copy the entire data volume, including its keys. Keep a single service instance per volume.
 
+### Explore more agent projects
+
+If the pixel office has you thinking about how to put agents to work together, these projects explore three different parts of that idea.
+
+- Give agents roles and organize them into crews with [CrewAI](https://github.com/crewAIInc/crewAI).
+- Build a workflow that can pause for human input and resume from saved state with [LangGraph](https://github.com/langchain-ai/langgraph).
+- Explore a coding agent that works on software tasks with [OpenHands](https://github.com/OpenHands/OpenHands).
+
 ### Help shape AgentTeam
 
 Report a problem or suggest a team preset in [Issues](https://github.com/xO-ox-ai/AgentTeam/issues). To contribute a change, fork the repository, make the change on a branch and open a pull request. Run `go test ./...` and `go vet ./...` before submitting. The optional `TestOfficialExecutorEndToEnd` test uses an isolated Codex home and local model fixture. Set `AGENTTEAM_CODEX_EXE` to your compatible official Codex executable to run it.
