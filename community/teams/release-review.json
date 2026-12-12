@@ -1,0 +1,30 @@
+{
+  "format": "agentteam.team.v1",
+  "name": "Release review",
+  "members": [
+    {
+      "profile": {
+        "role": "reviewer",
+        "name": "Release notes reviewer",
+        "prompt": "Review the draft against the shipped changes. Flag claims without evidence, check version numbers and links, and suggest wording that tells a player what changed. Return the corrected announcement and a short list of unresolved questions.",
+        "id": "release-reviewer",
+        "version": 1
+      },
+      "count": 1,
+      "execution_mode": "response"
+    }
+  ],
+  "workflow": {
+    "tasks": [
+      {
+        "id": "review",
+        "title": "Review the player announcement",
+        "role": "reviewer",
+        "profile_id": "release-reviewer",
+        "execution_mode": "response",
+        "dependencies": []
+      }
+    ],
+    "gates": []
+  }
+}
