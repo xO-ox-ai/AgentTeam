@@ -1,0 +1,50 @@
+package main
+
+import (
+	"agentteam/internal/control"
+	"agentteam/web"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+)
+
+func main() {
+	addr := flag.String("listen", "127.0.0.1:8080", "HTTP listener / HTTP 监听地址")
+	origin := flag.String("origin", "http://127.0.0.1:8080", "public HTTPS origin or local loopback URL / 外部 HTTPS 地址或本机回环地址")
+	data := flag.String("data", "data", "private persistent state directory / 私有数据目录")
+	flag.Usage = func() {
+		fmt.Fprintln(flag.CommandLine.Output(), "AgentTeam usage / 命令用法:")
+		flag.PrintDefaults()
+	}
+	flag.Parse()
+	app, err := control.New(control.Config{PublicURL: *origin, DataDir: *data, Web: web.Handler()})
+	if err != nil {
+		log.Fatal("Startup failed / 启动失败: ", err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	server := &http.Server{Addr: *addr, Handler: app, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 32768}
+	go app.Run(ctx)
+	go func() {
+		<-ctx.Done()
+		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = server.Shutdown(shutdown)
+	}()
+	log.Printf("AgentTeam %s listening / 监听地址 %s", control.Version, *origin)
+	err = server.ListenAndServe()
+	stop()
+	if closeErr := app.Close(); closeErr != nil {
+		log.Print("Shutdown failed / 关闭失败: ", closeErr)
+	}
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal("Server failed / 服务运行失败: ", err)
+	}
+}

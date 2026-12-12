@@ -1,0 +1,58 @@
+package web
+
+import (
+	"agentteam/internal/l10n"
+	"embed"
+	"encoding/json"
+	"html"
+	"net/http"
+	"strings"
+)
+
+//go:embed brand index.html i18n.js app.js clients.js launcher.js collaboration-json.js collaboration.js collaboration-chat.js collaboration-pixels.js collaboration-workflow.js style.css collaboration.css *.ps1
+var assets embed.FS
+
+func Handler() http.Handler {
+	mux := http.NewServeMux()
+	for _, language := range []string{"en", "zh-CN"} {
+		messages := l10n.Messages(language)
+		scripts := make(map[string]string, 4)
+		for key, file := range map[string]string{
+			"bootstrap": "Start-Binding.ps1",
+			"setup":     "Bind-Codex.ps1",
+			"worker":    "Reconnect-Worker.ps1",
+			"desktop":   "Start-SharedDesktop.ps1",
+		} {
+			script, _ := assets.ReadFile(file)
+			scripts[key] = l10n.Render(string(script), messages, func(s string) string { return s })
+		}
+		bundle, _ := json.Marshal(scripts)
+		mux.HandleFunc("GET /"+language+"/windows-bind.json", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write(bundle)
+		})
+		mux.HandleFunc("GET /"+language+"/messages.json", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(messages)
+		})
+	}
+	mux.HandleFunc("GET /windows-bind.json", func(w http.ResponseWriter, r *http.Request) {
+		r.URL.Path = "/" + l10n.Language(r) + "/windows-bind.json"
+		mux.ServeHTTP(w, r)
+	})
+	page, _ := assets.ReadFile("index.html")
+	for _, route := range []string{"/{$}", "/index.html"} {
+		mux.HandleFunc("GET "+route, func(w http.ResponseWriter, r *http.Request) {
+			lang := l10n.Language(r)
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Vary", "Cookie")
+			_, _ = w.Write([]byte(l10n.Render(strings.ReplaceAll(string(page), "@@locale@@", lang), l10n.Messages(lang), html.EscapeString)))
+		})
+	}
+	files := http.FileServerFS(assets)
+	for _, path := range []string{"/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/style.css", "/collaboration-json.js", "/collaboration.js", "/collaboration-chat.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/brand/agentteam-mark.svg"} {
+		mux.Handle("GET "+path, files)
+	}
+	return mux
+}

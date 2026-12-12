@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="@@locale@@">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" type="image/svg+xml" href="/brand/agentteam-mark.svg" />
+    <title>@@page.6f824e314e@@</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/collaboration.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <select class="locale-switch" id="locale-switch" aria-label="@@language@@"><option value="en" lang="en">English</option><option value="zh-CN" lang="zh-CN">简体中文</option></select>
+    <section id="auth-loading" class="auth-loading" aria-label="@@page.8e2a33db31@@">
+      <div class="auth-loading-card">
+        <div class="brand"><img class="brand-mark" src="/brand/agentteam-mark.svg" alt="" width="30" height="30" />AgentTeam</div>
+        <span id="auth-spinner" class="auth-spinner" aria-hidden="true"></span>
+        <p id="auth-loading-message" role="status" aria-live="polite">@@app.9e10c995ba@@</p>
+        <button id="auth-retry" type="button" class="secondary" hidden>@@page.68891ab35c@@</button>
+        <noscript><p>@@page.e474723b5d@@</p></noscript>
+      </div>
+    </section>
+    <section id="login-view" class="login-view" hidden>
+      <div class="login-brand">
+        <img class="brand-mark" src="/brand/agentteam-mark.svg" alt="" width="30" height="30" /><span>AgentTeam</span>
+      </div>
+      <main class="login-card">
+        <h1>@@page.5d64932360@@<br />@@page.12d3afa981@@</h1>
+        <p>@@page.4083e16fbb@@</p>
+        <p id="collaboration-login-help" class="fine" role="status" hidden></p>
+        <form id="login-form">
+          <div id="account-fields">
+            <label for="username">@@page.1a3f0617d6@@</label>
+            <input id="username" name="username" required autocomplete="username" minlength="3" maxlength="64" placeholder="@@page.309e3c5da1@@" />
+            <label for="password">@@page.a621ab606d@@</label><input id="password" name="password" type="password" required autocomplete="current-password" placeholder="@@page.a3d62514fc@@" />
+          </div>
+          <div class="login-options">
+            <label><input id="remember-password" type="checkbox" />@@page.2e9f4819e0@@</label>
+            <label><input id="auto-login" type="checkbox" />@@page.ae47a15834@@</label>
+          </div>
+          <p class="fine login-help">@@page.29bea1395b@@</p>
+          <button id="login-submit" class="primary" type="submit">
+            @@page.59739e0ded@@ <span>↗</span>
+          </button>
+          <button class="secondary" type="submit" id="register-submit">@@page.f48d12cf53@@</button>
+        </form>
+      </main>
+      <div class="login-orbit" aria-hidden="true">
+        <div class="orbit-inner">⌘</div>
+        <span class="orbit-label">@@page.bae74c7d14@@</span>
+      </div>
+    </section>
+    <div id="workspace" class="workspace" hidden>
+      <aside id="sidebar" class="sidebar">
+        <div class="brand"
+          ><img class="brand-mark" src="/brand/agentteam-mark.svg" alt="" width="30" height="30" />AgentTeam<span id="app-version" class="version">v0.1.0</span></div
+        >
+        <button id="home" class="home-link" type="button" aria-label="@@page.a27516bf47@@">
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z" /></svg>
+          <span>@@page.a3c2a1b467@@</span>
+        </button>
+        <button id="collaboration-open" class="home-link" type="button"><span aria-hidden="true">⌘</span><span>@@app.77cefa4747@@</span></button>
+        <button id="new-thread" class="new-thread">
+          ＋ <span>@@page.58e21b8737@@</span><kbd>@@page.new@@</kbd>
+        </button>
+        <div class="section-label">
+          <span>@@page.37e9ee7cee@@</span
+          ><button id="add-device" class="icon-button" aria-label="@@page.e59e46f854@@">
+            ＋
+          </button>
+        </div>
+        <div id="device-list" class="device-list"></div>
+        <div class="section-label">
+          <span>@@page.807883eff5@@</span><span id="thread-count" class="count">0</span>
+        </div>
+        <p id="thread-scope" class="thread-scope">@@app.9de20db9d6@@</p>
+        <nav id="thread-list" class="thread-list" aria-label="@@page.807883eff5@@"></nav>
+        <button id="admin-open" class="text-button admin-entry" hidden>@@page.9db545bdcd@@</button>
+        <footer class="sidebar-footer">
+          <span class="avatar">AT</span>
+          <div>
+            <strong id="account-label">@@app.e30e9ba009@@</strong><small id="group-label"></small>
+          </div>
+          <button id="logout" class="icon-button" aria-label="@@app.3ab8cc1593@@">
+            ↪
+          </button>
+        </footer>
+      </aside>
+      <main class="main">
+        <header class="topbar">
+          <div class="topbar-navigation">
+            <button id="menu" type="button" class="icon-button mobile-only" aria-label="@@page.32e60fd2b9@@" aria-controls="sidebar">
+              ☰
+            </button>
+            <button id="sidebar-toggle" type="button" class="icon-button sidebar-toggle" aria-label="@@app.bb0b6e36b3@@" title="@@app.bb0b6e36b3@@" aria-controls="sidebar" aria-expanded="true">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="5" width="18" height="14" rx="2" /><path d="M9 5v14" />
+              </svg>
+            </button>
+            <div class="breadcrumb">
+              <span>@@page.6fed7e8601@@</span><span>/</span
+              ><strong id="current-title">@@app.a33db57305@@</strong>
+            </div>
+          </div>
+          <div class="connection">
+            <i id="connection-dot"></i><span id="connection-label">@@clients.a898478be1@@</span>
+          </div>
+        </header>
+        <section id="collaboration" aria-label="@@app.77cefa4747@@" hidden></section>
+        <section id="admin-panel" class="admin-panel" hidden aria-labelledby="admin-title">
+          <div class="admin-heading"><div><span class="eyebrow">@@page.administration@@</span><h1 id="admin-title">@@page.c3fe154ee7@@</h1></div><button id="admin-close" class="secondary">@@page.0a7576b364@@</button></div>
+          <p class="fine">@@page.f0fa457505@@</p>
+          <div class="admin-toolbar"><form id="admin-search-form"><label for="admin-search">@@app.311bb313fd@@</label><input id="admin-search" type="search" maxlength="320" placeholder="@@page.82b64d3c70@@"/><button id="admin-search-submit" class="secondary" type="submit">@@page.bcd6771e08@@</button></form><label for="admin-days">@@page.a76a9a1878@@<select id="admin-days"><option value="7">@@page.2b39b90c05@@</option><option value="30" selected>@@page.c5f1c28c0d@@</option><option value="90">@@page.02e26ae3f7@@</option></select></label><button id="admin-refresh" class="primary">@@page.bc87a4121a@@</button></div>
+          <p id="admin-status" class="fine" role="status"></p><div id="admin-summary" class="admin-summary"></div>
+          <h2>@@page.94bb4e15d0@@</h2><p class="fine">@@page.dc073bb4d6@@</p>
+          <div id="admin-accounts" class="admin-table-wrap"></div><div class="admin-pager"><button id="admin-prev" class="secondary">@@page.c9b9ae7a61@@</button><span id="admin-page"></span><button id="admin-next" class="secondary">@@page.8a8542f696@@</button></div>
+          <h2>@@page.14e923315f@@</h2><div id="admin-daily" class="admin-table-wrap"></div>
+          <h2>@@page.73888f509f@@</h2><p class="fine">@@page.8c655bb54c@@</p><div id="admin-events" class="admin-table-wrap"></div>
+          <p class="fine">@@page.3bee0d1494@@</p>
+        </section>
+        <section id="welcome" class="welcome">
+          <div class="welcome-heading">
+            <span class="eyebrow">YOUR WORKSPACE, WITHIN REACH</span>
+            <h1>@@page.991f8b27cb@@<br /><span>@@page.20c75a75cb@@</span></h1>
+            <p>@@page.49705faab8@@</p>
+          </div>
+          <div class="overview-meta">
+            <span
+              ><i class="status-dot"></i
+              ><strong id="online-count">0</strong> @@page.ac3d833453@@</span
+            ><button id="welcome-add" class="text-button">@@page.6838b609f8@@</button>
+          </div>
+          <div id="device-grid" class="device-grid"></div>
+          <div class="how-it-works">
+            <span>01 <strong>@@page.cc68cd7414@@</strong></span
+            ><span>→</span><span>02 <strong>@@page.f4a11395e9@@</strong></span
+            ><span>→</span><span>03 <strong>@@collaboration-chat.5d44af892c@@</strong></span>
+          </div>
+          <p class="workspace-note">
+            @@page.b9c235816a@@
+          </p>
+        </section>
+        <section id="device-sessions" class="device-sessions" hidden>
+          <h1 id="device-sessions-title"></h1>
+          <div class="sessions-toolbar"><label id="device-project-label">@@page.2ec52fb393@@<select id="device-project"></select></label><label id="history-days-label">@@page.28dc8f9ea5@@<select id="history-days"><option value="7">@@page.2b39b90c05@@</option><option value="30" selected>@@page.c5f1c28c0d@@</option><option value="90">@@page.02e26ae3f7@@</option><option value="all">@@page.5c55a67935@@</option></select></label><button id="sync-device-history" class="secondary">@@page.734638c3d1@@</button><button id="device-new-thread" class="primary">@@app.4ccef396f2@@</button><button id="show-overview" class="secondary">@@page.8fbff7a35c@@</button></div>
+          <p id="history-sync-status" class="fine"></p>
+          <div id="history-shared-help" hidden><p>@@page.1aa9766e5f@@</p><button id="history-auto-repair" type="button" class="secondary">@@page.abeb813494@@</button></div>
+          <h2>@@page.055da4d50c@@</h2><div id="active-device-threads" class="session-cards"></div><h2>@@page.807883eff5@@</h2><div id="recent-device-threads" class="session-cards"></div>
+          <p class="fine">@@page.81f8b14a27@@</p>
+        </section>
+        <section id="chat" class="chat" hidden>
+          <div class="chat-heading">
+            <div>
+              <span id="chat-device" class="eyebrow"></span>
+              <h1 id="chat-title">@@page.c57c30bc05@@</h1>
+            </div>
+            <div class="chat-heading-side">
+              <div class="chat-heading-actions"><button id="delete-current-thread" class="text-button">@@page.d51250d14a@@</button><span id="chat-status" class="status-pill"></span></div>
+              <div class="thread-sync-controls">
+              <div id="thread-sync" class="thread-sync" role="status" aria-live="polite" aria-atomic="true" data-phase="pending">
+                <span id="thread-sync-indicator" class="sync-indicator" aria-hidden="true"></span>
+                <strong id="thread-sync-title">@@app.e09cbaccf1@@</strong>
+                <span id="thread-sync-elapsed" class="thread-sync-elapsed" aria-hidden="true"></span>
+                <span id="thread-sync-detail" class="thread-sync-detail">@@app.8e2278ce66@@</span>
+              </div>
+              <select id="thread-history-days" aria-label="@@page.a7feebc56f@@">
+                <option value="7">@@page.38eefacbb3@@</option>
+                <option value="30" selected>@@page.84ad2952a3@@</option>
+                <option value="90">@@page.cb82f41919@@</option>
+                <option value="all">@@page.5c55a67935@@</option>
+              </select>
+              </div>
+            </div>
+          </div>
+          <details id="diagnostics" class="diagnostics">
+            <summary>@@page.5cf2103736@@ <span id="diagnostic-summary">@@page.fc2db52daa@@</span></summary>
+            <div id="connection-stages" class="connection-stages"></div>
+            <div id="diagnostic-times" class="diagnostic-times"></div>
+            <div id="diagnostic-error" class="diagnostic-error" hidden></div>
+            <div class="diagnostic-actions"><button id="probe-device" type="button" class="secondary">@@page.de7a3a900c@@</button><button id="recover-device" type="button" class="secondary">@@page.33a42f9ef3@@</button><button id="copy-diagnostics" type="button" class="secondary">@@page.0d24b66887@@</button></div>
+          </details>
+          <div id="messages" class="messages" aria-live="polite"></div>
+          <div id="approval-list" class="approval-list"></div>
+          <div class="composer-wrap">
+            <div id="activity" class="activity"></div>
+            <form id="composer" class="composer">
+              <textarea
+                id="input"
+                rows="2"
+                placeholder="@@page.8790b30a30@@"
+                aria-label="@@page.fc5cb6c923@@"
+              ></textarea>
+              <div id="image-previews" class="image-previews" aria-label="@@page.253bfbce54@@"></div>
+              <input id="image-files" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
+              <input id="attachment-files" type="file" multiple hidden />
+              <div class="composer-bottom">
+                <span id="execution-target"></span>
+                <div>
+                  <button id="attach-image" type="button" class="secondary" aria-label="@@page.9f0d4e4656@@">@@page.aea33ebce2@@</button>
+                  <button id="attach-file" type="button" class="secondary" aria-describedby="attachment-note">@@page.f444ee1b61@@</button>
+                  <div class="model-picker">
+                    <button id="model-trigger" type="button" class="model-trigger" aria-label="@@page.86a3e3c9eb@@" aria-haspopup="dialog" aria-expanded="false" aria-controls="model-panel"><span id="model-name">@@app.47f70a5257@@</span><span id="model-effort">@@app.844b8cc8df@@</span><span class="picker-chevron" aria-hidden="true">⌃</span></button>
+                    <section id="model-panel" class="model-panel" popover="auto" role="dialog" aria-label="@@page.7b2979dc7e@@" hidden>
+                      <div id="picker-header" class="picker-header"><button id="model-back" type="button" class="picker-icon" aria-label="@@page.35ea761f77@@">‹</button><strong id="picker-heading">@@app.c8c14507b2@@</strong><button id="refresh-models" type="button" class="picker-icon" aria-label="@@page.1c8218d8e4@@" title="@@page.1c8218d8e4@@">↻</button></div>
+                      <div id="model-list" class="model-list" role="listbox" aria-label="@@app.1afed6a81a@@" hidden></div>
+                      <div id="reasoning-panel" class="reasoning-panel">
+                        <div class="reasoning-heading"><span id="reasoning-value">@@app.844b8cc8df@@</span><button id="reasoning-reset" type="button" class="picker-icon" aria-label="@@page.28b06aedec@@" title="@@page.ba2e93e730@@">↺</button></div>
+                        <button id="follow-reasoning" type="button" class="follow-setting" aria-pressed="true">@@page.0afbb964d4@@ <span aria-hidden="true">✓</span></button>
+                        <button id="model-view-models" type="button" class="model-view-models">@@page.1186e961f3@@</button>
+                        <input id="reasoning-range" class="reasoning-range" type="range" min="0" max="0" step="1" value="0" aria-label="@@app.c8c14507b2@@" />
+                        <div id="reasoning-ticks" class="reasoning-ticks" aria-hidden="true"></div>
+                      </div>
+                      <p id="model-status" class="picker-status" role="status"></p>
+                    </section>
+                  </div>
+                  <div class="permission-picker">
+                    <button id="permission-trigger" type="button" class="model-trigger permission-trigger" aria-label="@@page.90b64ba969@@" aria-haspopup="dialog" aria-controls="permission-panel" aria-expanded="false"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 4.5 6v5.5c0 4.5 3 7.5 7.5 9.5 4.5-2 7.5-5 7.5-9.5V6Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span id="permission-label">@@app.ffe5fe122f@@</span></button>
+                    <section id="permission-panel" class="model-panel permission-panel" popover="auto" role="dialog" aria-label="@@page.90b64ba969@@" hidden>
+                      <div class="picker-header"><strong>@@page.90b64ba969@@</strong></div>
+                      <div id="permission-list" role="listbox" aria-label="@@page.55c9119785@@"></div>
+                      <p id="permission-status" class="picker-status" role="status"></p>
+                    </section>
+                  </div>
+                  <button id="interrupt" type="button" class="secondary" hidden>
+                    @@page.ca4d973c0b@@</button
+                  ><button id="send" type="submit" class="primary">
+                    @@app.154b503a9b@@
+                  </button>
+                </div>
+              </div>
+            </form>
+            <p class="composer-note">
+              @@page.ef8331b75b@@
+              <br /><span id="attachment-note">@@page.7c295672b9@@</span>
+            </p>
+          </div>
+        </section>
+      </main>
+    </div>
+    <dialog id="rename-device-dialog">
+      <form id="rename-device-form">
+        <div class="dialog-heading"><h2>@@page.2d83176d81@@</h2><button type="button" class="icon-button close-dialog" aria-label="@@app.3fd47edce4@@">×</button></div>
+        <label>@@page.0e9478b55a@@<input id="rename-device-input" maxlength="80" required autocomplete="off" /></label>
+        <p class="fine">@@page.8c6ce1fa89@@</p>
+        <div class="dialog-actions"><button id="rename-device-save" type="submit" class="primary">@@page.a759dd2529@@</button></div>
+      </form>
+    </dialog>
+    <dialog id="device-dialog"><p class="fine">@@page.d8d69f006e@@</p>
+      <form id="device-form">
+        <div class="dialog-heading">
+          <div>
+            <h2>@@page.25717f866b@@</h2>
+          </div>
+          <button
+            type="button"
+            class="icon-button close-dialog"
+            aria-label="@@app.3fd47edce4@@"
+          >
+            ×
+          </button>
+        </div>
+        <p>@@page.d87fcf13d2@@</p>
+        <label for="codex-location">@@page.643f8b594d@@</label>
+        <input id="codex-location" name="codex_path" maxlength="4096" placeholder="@@page.6536b3e7bc@@" aria-describedby="codex-location-help" />
+        <p id="codex-location-help" class="fine">@@page.5e9db39f8e@@</p>
+        <details><summary>@@page.e87c72371c@@</summary>
+          <label>@@page.0e9478b55a@@<input name="name" maxlength="100" placeholder="@@page.a6cccff529@@" /></label>
+          <label>@@page.codexHome@@<input name="codex_home" placeholder="@@page.c9b4966cf7@@" /></label>
+          <label>@@page.867698fb7b@@<input name="project_name" placeholder="@@page.994f6f0518@@" /></label>
+          <label>@@page.09869bf651@@<input name="project_path" placeholder="@@page.09c9d496b1@@" /></label>
+        </details>
+        <button type="submit" class="primary wide">
+          @@page.f5958bc7c9@@
+        </button>
+      </form>
+      <section id="pairing" hidden>
+        <div class="dialog-heading">
+          <h2>@@page.c498abdcfd@@</h2>
+          <button
+            type="button"
+            class="icon-button close-dialog"
+            aria-label="@@app.3fd47edce4@@"
+          >
+            ×
+          </button>
+        </div>
+        <label
+          >@@page.7562942a41@@<textarea
+            id="pair-token"
+            readonly
+            rows="2"
+          ></textarea></label
+        ><label
+          >Windows PowerShell
+          <pre id="pair-powershell"></pre><button id="copy-powershell" type="button" class="secondary">@@page.4f3c48f27c@@</button></label
+        ><label
+          >Linux / macOS
+          <pre id="pair-shell"></pre><button id="copy-shell" type="button" class="secondary">@@page.feb0d8fd9e@@</button>
+        </label>
+        <p class="fine">
+          @@page.89cd5f2bfc@@
+        </p>
+        <button id="pair-done" type="button" class="primary wide">
+          @@page.1680806133@@
+        </button>
+      </section>
+    </dialog>
+    <dialog id="delete-device-dialog">
+      <div class="dialog-heading"><h2>@@app.dccf9b8e21@@</h2><button type="button" class="icon-button close-dialog" aria-label="@@app.3fd47edce4@@">×</button></div>
+      <p>@@collaboration.a3ea3c17b4@@ <strong id="delete-device-name"></strong>@@page.9a014814b2@@</p>
+      <p class="fine">@@page.37d3087e05@@</p>
+      <div class="delete-actions"><button type="button" class="secondary close-dialog">@@collaboration-chat.2cd0f3be87@@</button><button id="confirm-delete-device" type="button" class="danger">@@app.dccf9b8e21@@</button></div>
+    </dialog>
+    <dialog id="recovery-dialog">
+      <div class="dialog-heading"><h2 id="recovery-title">@@app.75793291b7@@</h2><button type="button" class="icon-button close-dialog" aria-label="@@app.3fd47edce4@@">×</button></div>
+      <p id="recovery-device"></p>
+      <p id="recovery-summary"></p><p id="shared-desktop-help" hidden>@@page.383a20b840@@</p><div id="recovery-reset" hidden><p>@@page.28b27a3c76@@</p>
+      <p class="fine">@@page.8e24ca708c@@</p>
+      <button id="generate-recovery" type="button" class="primary wide">@@page.11a4498370@@</button></div>
+    </dialog>
+    <dialog id="delete-thread-dialog"><div class="dialog-heading"><h2>@@page.d51250d14a@@</h2><button type="button" class="icon-button close-dialog" aria-label="@@app.3fd47edce4@@">×</button></div><p>@@page.9ebab0855d@@ <strong id="delete-thread-name"></strong>？</p><p class="fine">@@page.8dbf6a8197@@</p><button id="confirm-delete-thread" class="danger">@@page.d51250d14a@@</button></dialog>
+    <dialog id="thread-dialog">
+      <form id="thread-form">
+        <div class="dialog-heading">
+          <div>
+            <span class="eyebrow">@@page.startConversation@@</span>
+            <h2>@@page.02ca235ec7@@</h2>
+          </div>
+          <button
+            type="button"
+            class="icon-button close-dialog"
+            aria-label="@@app.3fd47edce4@@"
+          >
+            ×
+          </button>
+        </div>
+        <label>@@page.fa90c37240@@<select id="target-device" required></select></label
+        ><label>@@app.79f326be44@@<select id="target-project"></select></label>
+        <p class="fine">@@page.5f2e72c5b7@@</p>
+        <button id="thread-submit" type="submit" class="primary wide">@@page.6e3729b51f@@</button>
+      </form>
+    </dialog>
+    <div id="toast" class="toast" role="status" hidden></div>
+  </body>
+</html>

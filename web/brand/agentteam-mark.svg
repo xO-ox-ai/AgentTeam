@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>AgentTeam</title>
+  <rect x="1" y="1" width="62" height="62" rx="17" fill="#18221c" stroke="#49643a" stroke-width="2"/>
+  <g stroke="#bbf17c" stroke-width="2.5" stroke-linecap="round">
+    <circle cx="32" cy="32" r="20"/>
+    <path d="M32 7v5m0 40v5M7 32h5m40 0h5M14.3 14.3l3.6 3.6m28.2 28.2 3.6 3.6m-35.4 0 3.6-3.6m28.2-28.2 3.6-3.6"/>
+  </g>
+  <path d="m20 25 5 14 7-11 7 11 5-14" stroke="#e8f2df" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
