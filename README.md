@@ -71,6 +71,8 @@ If the pixel office has you thinking about how to put agents to work together, t
 - Build a workflow that can pause for human input and resume from saved state with [LangGraph](https://github.com/langchain-ai/langgraph).
 - Explore a coding agent that works on software tasks with [OpenHands](https://github.com/OpenHands/OpenHands).
 
+Prefer to hand a task to a bot in plain language? Ask about files or operate a PC remotely with Tencent’s [Marvis](https://marvis.qq.com/). Delegate a task by message with [Grok Bot](https://x.ai/news/introducing-grok-bot). Work alongside a personal agent on a cloud computer with Meta’s [Muse](https://muse.ai/). Follow a coding agent’s work in a Slack thread with [Orca Bot](https://orca.dev/changelog).
+
 ### Help shape AgentTeam
 
 Report a problem or suggest a team preset in [Issues](https://github.com/xO-ox-ai/AgentTeam/issues). To contribute a change, fork the repository, make the change on a branch and open a pull request. Run `go test ./...` and `go vet ./...` before submitting. The optional `TestOfficialExecutorEndToEnd` test uses an isolated Codex home and local model fixture. Set `AGENTTEAM_CODEX_EXE` to your compatible official Codex executable to run it.

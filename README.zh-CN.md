@@ -71,6 +71,8 @@ team.example.com {
 - 想让工作流暂停等待人工决定，再从保存的状态继续，可以看看 [LangGraph](https://github.com/langchain-ai/langgraph)。
 - 对能动手完成软件开发任务的编程智能体感兴趣，可以看看 [OpenHands](https://github.com/OpenHands/OpenHands)。
 
+如果更喜欢用一句话把工作交给助手，可以用腾讯的 [Marvis（马维斯）](https://marvis.qq.com/) 远程处理电脑上的文件，用 [Grok Bot](https://x.ai/news/introducing-grok-bot) 发消息委派任务，在云电脑上与 Meta 的 [Muse](https://muse.ai/) 一起工作，或在 Slack 讨论串中跟进 [Orca Bot](https://orca.dev/changelog) 的编程任务。
+
 ### 一起改进
 
 欢迎通过 [Issues](https://github.com/xO-ox-ai/AgentTeam/issues) 提交问题或建议新的固定小队。要提交修改，可 Fork 仓库，在分支上开发后发起 Pull Request。提交前运行 `go test ./...` 和 `go vet ./...`。将 `AGENTTEAM_CODEX_EXE` 设为兼容的官方 Codex 可执行文件路径，可运行使用隔离配置目录和本地模型测试服务的 `TestOfficialExecutorEndToEnd`。
