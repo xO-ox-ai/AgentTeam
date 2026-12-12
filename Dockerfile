@@ -11,7 +11,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -buildvcs
 
 FROM redis:7.4.12-alpine
 RUN apk add --no-cache ca-certificates tzdata && addgroup -g 10001 agentteam && adduser -D -H -u 10001 -G agentteam agentteam && mkdir -p /data && chmod 0700 /data && chown agentteam:agentteam /data
-LABEL org.opencontainers.image.source="https://github.com/xO-ox-ai/AgentTeam" org.opencontainers.image.licenses="MIT" org.opencontainers.image.version="0.2.0"
+LABEL org.opencontainers.image.source="https://github.com/xO-ox-ai/AgentTeam" org.opencontainers.image.licenses="MIT" org.opencontainers.image.version="0.2.1"
 COPY LICENSE THIRD_PARTY_NOTICES.txt /usr/share/licenses/agentteam/
 COPY --from=build /agentteam /usr/local/bin/agentteam
 USER 10001:10001
