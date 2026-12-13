@@ -38,7 +38,7 @@ Open a role version you authored, or select a team you created, then choose **Sh
 **Docker Hub** provides the prebuilt Linux AMD64 image. [Browse image tags](https://hub.docker.com/r/xooooxx/agentteam/tags)
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.6
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.7
 ```
 
 **Docker Compose** builds the image from this repository and stores your workspace in a named volume.
@@ -51,12 +51,12 @@ docker compose up -d --build
 
 Open `http://127.0.0.1:8080`, enter a username and a password of at least 12 characters, then choose **Create account**.
 
-**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.6)
+**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.7)
 
 ```sh
-sha256sum -c agentteam-0.2.6-linux-amd64.tar.sha256
-docker load -i agentteam-0.2.6-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.6
+sha256sum -c agentteam-0.2.7-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.7-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.7
 ```
 
 **From source** with Go 1.26 or later, run `go run ./cmd/agentteam`. To build a standalone executable, run `go build -trimpath -o agentteam ./cmd/agentteam`. Web assets ship inside the executable.
@@ -81,7 +81,7 @@ On first upgrade, the service imports the previous `state.json` into SQL. Switch
 
 ### Choose a terminal assistant or local model
 
-Open **Add device** and choose **Codex**, **Claude Code**, **Gemini CLI**, **Muse Code**, **Qwen3**, **DeepSeek-R1** or **GLM-4**. All seven use the official Codex executor on the target computer for the connection. For Claude, Gemini or Muse, install the corresponding CLI and sign in on that computer. Enter a project directory for each non-Codex terminal. Copy the Windows PowerShell or Linux/macOS command from the binding page and run it there.
+Open **Add device** and choose **Codex**, **Claude Code**, **Gemini CLI**, **Muse Code**, **Qwen3**, **DeepSeek-R1** or **GLM-4**. All seven use the official Codex executor on the target computer for the connection. For Claude, Gemini or Muse, install the corresponding CLI and sign in on that computer. You can set a project directory under advanced settings. If you leave it blank, the executor reports its startup directory when the device connects. Copy the Windows PowerShell or Linux/macOS command from the binding page and run it there.
 
 ![The seven choices in Add device, with Qwen3 selected](docs/screenshots/bind-assistant-en.png)
 
@@ -109,7 +109,7 @@ Official Codex requires HTTPS for a direct connection to another computer. HTTP 
 1. **Start the container.** Put your settings in the Compose project's `.env` and run `docker compose up -d --build`. For Docker Run, the LAN IP equivalent is:
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.6
+docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.7
 ```
 
 2. **Open the workspace.** With an existing trusted domain, open it directly. With built-in HTTPS, run the following on the Docker host and paste its output into PowerShell on the computer that opens the web UI. Use `macos` or `linux` for those systems. This trusts the deployment’s CA on the browser computer. Then open `https://192.168.1.10:8443`. With Compose use `docker compose exec -T agentteam agentteam-entrypoint browser-trust windows`. If a managed browser has a separate trust store, import the public root exported with `docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt`.

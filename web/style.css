@@ -812,6 +812,9 @@ dialog p {
   color: #95a48f;
   line-height: 1.9;
 }
+#device-form-error {
+  color: #ffaca5;
+}
 dialog pre {
   background: #101611;
   border: 1px solid #2d3b2a;

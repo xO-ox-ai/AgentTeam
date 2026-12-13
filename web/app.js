@@ -884,19 +884,17 @@ async function loadBindingMethod() {
   }
 }
 function updateAssistantHelp() {
-  const form = $("device-form");
-  const provider = form.elements.assistant_cli.value;
+  const provider = $("device-form").elements.assistant_cli.value;
+  const assistant = cliLabels[provider] || "Codex";
   const model = ollamaModels[provider];
   const help = $("cli-setup-help");
   if (model) {
-    help.textContent = tr("cli.ollamaHelp") + " ";
-    help.append(node("code", "", "ollama pull " + model), " " + tr("cli.projectHelp"));
+    help.textContent = tr("cli.ollamaHelp").replace("{assistant}", assistant) + " ";
+    help.append(node("code", "", "ollama pull " + model));
   } else {
-    help.textContent = provider ? tr("cli.vendorHelp") + " " + tr("cli.projectHelp") : tr("cli.help");
+    help.textContent = provider ? tr("cli.vendorHelp").replace("{assistant}", assistant) : tr("cli.help");
   }
-  const project = form.elements.project_path;
-  project.required = Boolean(provider);
-  if (provider) project.closest("details").open = true;
+  $("cli-run-help").textContent = tr("page.d87fcf13d2").replace("{assistant}", assistant);
 }
 $("device-form").addEventListener("change", e => {
   if (e.target.name === "assistant_cli") updateAssistantHelp();
@@ -907,6 +905,8 @@ function openDeviceDialog() {
   $("device-form").hidden = false;
   $("pairing").hidden = true;
   $("device-form").reset();
+  $("device-advanced").open = false;
+  $("device-form-error").hidden = true;
   updateAssistantHelp();
   $("device-dialog").showModal();
 }
@@ -1022,6 +1022,8 @@ $("device-form").addEventListener("submit", async (e) => {
   const b = e.submitter || $("device-submit");
   if(b.disabled || b.dataset.busy==="1")return;
   const unlock=lockButton(b,tr("app.43d2661b36"));
+  const error = $("device-form-error");
+  error.hidden = true;
   try {
     const f = new FormData(e.target),
       location=splitCodexLocation(f.get("codex_path") || ""),
@@ -1037,13 +1039,16 @@ $("device-form").addEventListener("submit", async (e) => {
           ] : [],
         },
       });
-    $("device-form").hidden = true;
-    $("pairing").hidden = false;
     showPairing(data,f.get("codex_path"));
     await refresh();
   } catch (err) {
-    if (!$("device-form").hidden) reportBinding("bind_create_failed");
-    toast(err.message);
+    if ($("device-form").hidden) {
+      toast(err.message);
+    } else {
+      reportBinding("bind_create_failed");
+      error.textContent = err.message;
+      error.hidden = false;
+    }
   } finally {
     unlock();
   }
