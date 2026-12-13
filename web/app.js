@@ -851,6 +851,8 @@ async function answer(t, a, body, onUpdate) {
 const bindingLabels = {
  bind_opened:tr("app.abe5cf19fe"), bind_generated:tr("app.4adcbcb10c"), bind_create_failed:tr("app.9a11dec149"),
  bind_copy_windows:tr("app.10f541e76d"), bind_copy_shell:tr("app.0d2203ea7c"), bind_copy_failed:tr("app.753d8bb0da"),
+ bind_cli_missing:tr("binding.cliMissing"), bind_cli_version_failed:tr("binding.cliVersionFailed"),
+ bind_ollama_unavailable:tr("binding.ollamaUnavailable"), bind_model_check_failed:tr("binding.modelFailed"), bind_assistant_ready:tr("binding.assistantReady"),
  bind_windows_started:tr("app.10558815c8"), bind_shell_started:tr("app.c809063b0f"), bind_bundle_failed:tr("app.c34735b1dc"),
  bind_setup_started:tr("app.cf60476ebe"), bind_setup_failed:tr("app.6813a95d6d"), bind_codex_found:tr("app.4a3288b314"),
  bind_shell_failed:tr("app.6b6607435d"), bind_registered:tr("app.8ab069fda9"), bind_handshake_failed:tr("app.c32fd6fba8"),
@@ -1225,15 +1227,6 @@ function showPairing(data,path){
  const location=path===undefined?(data.codex_install_dir || (data.codex_auto ? "" : data.codex_path) || ""):path;
  $("pair-ca-help").hidden=!data.pairing_ca;
  state.pairingCommands={"pair-powershell":powershellPairing(data,location),"pair-shell":shellPairing(data,location)};
- if (Object.hasOwn(cliLabels,data.assistant_cli)) {
-   const model=ollamaModels[data.assistant_cli];
-   const cli=model ? "ollama" : data.assistant_cli;
-   const missing=cli+" CLI missing from PATH / 未在 PATH 找到 "+cli+" CLI";
-   const psCheck = model ? "& $tool.Source show '"+model+"' *> $null; if ($LASTEXITCODE -ne 0) { throw 'Start Ollama / 请启动 Ollama: ollama pull "+model+"' }" : "& $tool.Source --version; if ($LASTEXITCODE -ne 0) { throw 'CLI version check failed / 版本检查失败' }";
-   const shCheck = model ? "ollama show '"+model+"' >/dev/null 2>&1 || { echo 'Start Ollama / 请启动 Ollama: ollama pull "+model+"' >&2; exit 1; }" : cli+" --version";
-   state.pairingCommands["pair-powershell"]="& { $tool = Get-Command "+cli+" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1; if (!$tool) { throw '"+missing+"' }; "+psCheck+"\n"+state.pairingCommands["pair-powershell"]+"\n}";
-   state.pairingCommands["pair-shell"]="(command -v "+cli+" >/dev/null || { echo '"+missing+"' >&2; exit 1; }; "+shCheck+") && {\n"+state.pairingCommands["pair-shell"]+"\n}";
- }
  $("pair-powershell").textContent=tr("app.0c5e70ad77");
  $("pair-shell").textContent=tr("app.f843a7b684");
 }
@@ -1708,6 +1701,32 @@ function splitCodexLocation(value){
  const file=path && (/\.(exe|cmd|ps1)$/i.test(path) || /[/\\]codex$/i.test(path));
  return {codex_path:file?path:"codex",codex_install_dir:file?"":path};
 }
+// Only the allowlisted stage leaves the PC. Keep CLI output and credentials local.
+function assistantPreflight(provider, windows) {
+  if (!Object.hasOwn(cliLabels, provider)) return [];
+  const model = ollamaModels[provider];
+  const cli = model ? "ollama" : provider;
+  const checks = [
+    ["bind_cli_missing", cli + " · " + tr("binding.cliMissing"), windows
+      ? "$tool = Get-Command " + cli + " -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1; if (!$tool)"
+      : "command -v " + cli],
+  ];
+  if (model) {
+    checks.push(["bind_ollama_unavailable", tr("binding.ollamaUnavailable"), "list"]);
+    checks.push(["bind_model_check_failed", tr("binding.modelFailed") + " · ollama pull " + model, "show " + model]);
+  } else {
+    checks.push(["bind_cli_version_failed", cli + " · " + tr("binding.cliVersionFailed"), "--version"]);
+  }
+  return checks.map(([stage, message, command], index) => {
+    if (windows) {
+      const fail = "Send-BindingStage '" + stage + "'; throw " + psQuote(message);
+      if (index === 0) return command + " { " + fail + " }";
+      return "try { & $tool.Source " + command + " *> $null; if ($LASTEXITCODE -ne 0) { throw 'preflight' } } catch { " + fail + " }";
+    }
+    const run = index === 0 ? command : cli + " " + command;
+    return run + " >/dev/null 2>&1 || { agentteam_report " + stage + "; printf '%s\\n' " + shellQuote(message) + " >&2; return 1; }";
+  }).concat(windows ? "Send-BindingStage 'bind_assistant_ready'" : "agentteam_report bind_assistant_ready");
+}
 function powershellPairing(data,location){
  const server=data.server_url.replace(/\/$/,"");
  const config="@{server="+psQuote(server)+";device="+psQuote(data.device_id)+";token="+psQuote(data.device_token)+
@@ -1727,8 +1746,11 @@ function powershellPairing(data,location){
   "& {",
   "  $wh="+config,
   ...trust,
-  "  function Send-BindingStage($stage) { try { $null = Invoke-WebRequest -UseBasicParsing -Method Post -Uri ($wh.server+'/cloud/environment/'+$wh.device+'/binding-stage/'+$stage) -Headers @{Authorization=('Bearer '+$wh.token)} -MaximumRedirection 0 -TimeoutSec 2 -ErrorAction Stop } catch {} }",
+  data.pairing_ca
+    ? "  function Send-BindingStage($stage) { try { ('Authorization: Bearer '+$wh.token) | & curl.exe -q --silent --fail --max-time 3 --ssl-revoke-best-effort --cacert $wh.caFile -X POST -H '@-' ($wh.server+'/cloud/environment/'+$wh.device+'/binding-stage/'+$stage) *> $null } catch {} }"
+    : "  function Send-BindingStage($stage) { try { $null = Invoke-WebRequest -UseBasicParsing -Method Post -Uri ($wh.server+'/cloud/environment/'+$wh.device+'/binding-stage/'+$stage) -Headers @{Authorization=('Bearer '+$wh.token)} -MaximumRedirection 0 -TimeoutSec 2 -ErrorAction Stop } catch {} }",
   "  Send-BindingStage 'bind_windows_started'",
+  ...assistantPreflight(data.assistant_cli, true),
   "  try { $bundle="+download+" | ConvertFrom-Json -ErrorAction Stop }",
   tr("app.0dace6fec8"),
   tr("app.533faecf33"),
@@ -1752,6 +1774,7 @@ function shellPairing(data,location){
     printf '%s\\n' ${shellQuote("Authorization: Bearer "+data.device_token)} | curl -q -fsS --max-time 2 -X POST -H @- ${shellQuote(data.server_url.replace(/\/$/,"")+"/cloud/environment/"+data.device_id+"/binding-stage/")}"$1" >/dev/null 2>&1 || :
   }
   agentteam_report bind_shell_started
+  ${assistantPreflight(data.assistant_cli, false).join("\n  ")}
   trap 'agentteam_rc=$?; if [ "$agentteam_rc" -ne 0 ]; then agentteam_report bind_shell_failed; fi' EXIT
   agentteam_requested=${shellQuote(path)}
   agentteam_home=${shellQuote(data.codex_home || "")}
@@ -1906,7 +1929,7 @@ async function loadAdminOnce(){
   }
   accountTable(data.accounts.map(a=>[a.email,a.sessions,clockTime(a.last_login),clockTime(a.last_seen),`${a.online_devices} / ${a.devices}`,a.last_binding_stage ? `${bindingLabels[a.last_binding_stage] || a.last_binding_stage} · ${clockTime(a.last_binding_at)}` : tr("app.d324154c86"),a.active_threads,a.threads,a.active_collaborations,a.collaborations,a.sends,`${a.accepted} / ${a.rejected} / ${a.unknown}`,`${a.logins} / ${a.login_failures}`,`${a.api_requests} / ${a.api_errors}`,adminBytes(a.response_bytes)]));
   adminTable("admin-daily",[tr("app.517db2a981"),tr("app.645b934deb"),tr("app.e4343921c9"),tr("app.cab51fb48b"),tr("app.cb311ff0a6"),tr("app.bca900e904"),tr("app.ca1c069b2e"),tr("app.39a4c5c90b")],data.days.map(d=>[d.date,d.logins,d.login_failures,d.api_requests,d.api_errors,d.syncs,adminBytes(d.response_bytes),`${d.api_requests?Math.round(d.duration_ms/d.api_requests):0} ms`]));
-  adminTable("admin-events",[tr("app.8b6ff49851"),tr("app.311bb313fd"),tr("app.c560201b33"),tr("app.e1506406a5")],data.events.map(e=>[clockTime(e.at),e.email,({login:tr("app.645b934deb"),logout:tr("app.3ab8cc1593"),login_failed:tr("app.e4343921c9")})[e.kind] || bindingLabels[e.kind] || e.kind,e.device_id || "—"]));
+  adminTable("admin-events",[tr("app.8b6ff49851"),tr("app.311bb313fd"),tr("app.c560201b33"),tr("app.e1506406a5")],data.events.map(e=>[clockTime(e.at),e.email,({login:tr("app.645b934deb"),logout:tr("app.3ab8cc1593"),login_failed:tr("app.e4343921c9")})[e.kind] || [cliLabels[e.assistant_cli], bindingLabels[e.kind] || e.kind].filter(Boolean).join(" · "),e.device_id || "—"]));
   $("admin-status").textContent=`${tr("app.7153f0918a")} ${clockTime(data.server_time)} · ${tr("app.1e2df9c307")}/API ${tr("app.84b978b595")} ${clockTime(data.since)} · ${tr("app.dc83103f7b")} ${data.total} ${tr("app.f004f1d84c")} · ${tr("app.dece749c08")}`;
   $("admin-page").textContent=`${tr("app.af50a0fe2a")} ${data.page} / ${data.pages} ${tr("app.d24d3c9946")}`;
   $("admin-prev").disabled=data.page<=1;$("admin-next").disabled=data.page>=data.pages;

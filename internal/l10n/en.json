@@ -1,4 +1,9 @@
 {
+  "binding.cliMissing": "CLI missing from PATH",
+  "binding.cliVersionFailed": "CLI version check failed",
+  "binding.ollamaUnavailable": "Ollama service unavailable",
+  "binding.modelFailed": "Ollama model check failed",
+  "binding.assistantReady": "Assistant preflight passed",
   "cli.vendorHelp": "Install the selected CLI and sign in on the target computer.",
   "team.manageTemplate": "Team template",
   "team.savedTemplate": "Team template saved.",

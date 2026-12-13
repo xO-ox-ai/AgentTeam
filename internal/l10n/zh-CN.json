@@ -1,4 +1,9 @@
 {
+  "binding.cliMissing": "在 PATH 中找不到 CLI",
+  "binding.cliVersionFailed": "CLI 版本检查失败",
+  "binding.ollamaUnavailable": "无法连接 Ollama 服务",
+  "binding.modelFailed": "Ollama 模型检查失败",
+  "binding.assistantReady": "助手预检通过",
   "cli.vendorHelp": "请在目标电脑上安装所选 CLI 并登录。",
   "team.manageTemplate": "小队模板",
   "team.savedTemplate": "小队模板已保存。",

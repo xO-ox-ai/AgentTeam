@@ -39,10 +39,11 @@ type usageDay struct {
 	Syncs        int64  `json:"syncs"`
 }
 type usageEvent struct {
-	DeviceID string    `json:"device_id,omitempty"`
-	Email    string    `json:"email"`
-	Kind     string    `json:"kind"`
-	At       time.Time `json:"at"`
+	AssistantCLI string    `json:"assistant_cli,omitempty"`
+	DeviceID     string    `json:"device_id,omitempty"`
+	Email        string    `json:"email"`
+	Kind         string    `json:"kind"`
+	At           time.Time `json:"at"`
 }
 type usageDisk struct {
 	Version  int                      `json:"version"`
@@ -133,12 +134,16 @@ func (u *usageStore) loginEvent(s browserSession, kind string) {
 	u.prune(now)
 }
 func (u *usageStore) bindingEvent(group, device, stage string) {
+	u.bindingEventForAssistant(group, device, stage, "")
+}
+
+func (u *usageStore) bindingEventForAssistant(group, device, stage, assistant string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	now := time.Now().UTC()
 	a := u.account(browserSession{Group: group})
 	a.LastBindingStage, a.LastBindingAt = stage, now
-	u.data.Events = append(u.data.Events, usageEvent{Email: a.Email, Kind: stage, At: now, DeviceID: device})
+	u.data.Events = append(u.data.Events, usageEvent{Email: a.Email, Kind: stage, At: now, DeviceID: device, AssistantCLI: assistant})
 	u.dirty = true
 	u.prune(now)
 }
@@ -162,8 +167,9 @@ func (s *Server) localBindingStage(w http.ResponseWriter, r *http.Request) {
 	}
 	stage := r.PathValue("stage")
 	switch stage {
-	case "bind_windows_started", "bind_shell_started", "bind_bundle_failed", "bind_setup_started", "bind_setup_failed", "bind_codex_found", "bind_shell_failed":
-		s.audit.bindingEvent(d.Group, d.ID, stage)
+	case "bind_cli_missing", "bind_cli_version_failed", "bind_ollama_unavailable", "bind_model_check_failed", "bind_assistant_ready",
+		"bind_windows_started", "bind_shell_started", "bind_bundle_failed", "bind_setup_started", "bind_setup_failed", "bind_codex_found", "bind_shell_failed":
+		s.audit.bindingEventForAssistant(d.Group, d.ID, stage, d.AssistantCLI)
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		fail(w, 400, "未知绑定阶段")
