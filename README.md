@@ -14,6 +14,8 @@ Roles and teams have portable JSON formats. Give your reviewer a new prompt vers
 
 **Share a role that worked.** In the role directory, choose a role version and export its JSON. Try importing it back, then add the file under `community/roles/` in your fork and open a pull request. Describe a task where the role helped and what output to expect. You can start with the [release-notes reviewer](community/roles/release-notes-reviewer.json).
 
+Use **Fixed teams** to preview, create or edit a team template. Choose the team for an individual run under the work goal in **New collaboration**.
+
 ### Import or share a community template
 
 Open the role directory or fixed teams and select **Browse community templates**. Preview the instructions or workflow from GitHub, import it, then save your local copy. The preview and your saved copy show the contributor’s GitHub username, such as `@octocat`. Browsing needs no GitHub account. The browser needs access to api.github.com, or you can import a downloaded JSON file offline.
@@ -36,7 +38,7 @@ Open a role version you authored, or select a team you created, then choose **Sh
 **Docker Hub** provides the prebuilt Linux AMD64 image. [Browse image tags](https://hub.docker.com/r/xooooxx/agentteam/tags)
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.4
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.5
 ```
 
 **Docker Compose** builds the image from this repository and stores your workspace in a named volume.
@@ -49,12 +51,12 @@ docker compose up -d --build
 
 Open `http://127.0.0.1:8080`, enter a username and a password of at least 12 characters, then choose **Create account**.
 
-**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.4)
+**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.5)
 
 ```sh
-sha256sum -c agentteam-0.2.4-linux-amd64.tar.sha256
-docker load -i agentteam-0.2.4-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.4
+sha256sum -c agentteam-0.2.5-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.5-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.5
 ```
 
 **From source** with Go 1.26 or later, run `go run ./cmd/agentteam`. To build a standalone executable, run `go build -trimpath -o agentteam ./cmd/agentteam`. Web assets ship inside the executable.
@@ -77,6 +79,22 @@ AGENTTEAM_DATABASE_DSN=postgres://agentteam:YOUR_PASSWORD@db.example.com:5432/ag
 
 On first upgrade, the service imports the previous `state.json` into SQL. Switching from SQLite to a new PostgreSQL database imports the local SQLite records from the mounted volume. An unavailable or mismatched database stops startup. Back up PostgreSQL together with `/data`, including `secret` and `storage.id`. To roll back to a previous backend or release, restore its matching pre-upgrade backup. After verifying the upgrade, move the legacy JSON backup into protected backup storage.
 
+### Choose a terminal assistant or local model
+
+Open **Add device** and choose **Codex**, **Claude Code**, **Gemini CLI**, **Muse Code**, **Qwen3**, **DeepSeek-R1** or **GLM-4**. All seven use the official Codex executor on the target computer for the connection. For Claude, Gemini or Muse, install the corresponding CLI and sign in on that computer. Enter a project directory for each non-Codex terminal. Copy the Windows PowerShell or Linux/macOS command from the binding page and run it there.
+
+![The seven choices in Add device, with Qwen3 selected](docs/screenshots/bind-assistant-en.png)
+
+For a local model, install and start Ollama on the target computer. Run the command for the model you chose.
+
+| Model | Run on the target computer |
+| --- | --- |
+| Qwen3 | `ollama pull qwen3:8b` |
+| DeepSeek-R1 | `ollama pull deepseek-r1:8b` |
+| GLM-4 | `ollama pull glm4:9b` |
+
+The binding command checks that the selected model is available. Once the terminal is online, you can send it a text request or assign it a text task in a team.
+
 ### Connect computers on your LAN
 
 Official Codex requires HTTPS for a direct connection to another computer. HTTP on loopback also works.
@@ -89,7 +107,7 @@ Official Codex requires HTTPS for a direct connection to another computer. HTTP 
 1. **Start the container.** Put your settings in the Compose project's `.env` and run `docker compose up -d --build`. For Docker Run, the LAN IP equivalent is:
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.4
+docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.5
 ```
 
 2. **Open the workspace.** With an existing trusted domain, open it directly. With built-in HTTPS, run the following on the Docker host and paste its output into PowerShell on the computer that opens the web UI. Use `macos` or `linux` for those systems. This trusts the deployment’s CA on the browser computer. Then open `https://192.168.1.10:8443`. With Compose use `docker compose exec -T agentteam agentteam-entrypoint browser-trust windows`. If a managed browser has a separate trust store, import the public root exported with `docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt`.

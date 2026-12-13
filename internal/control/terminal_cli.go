@@ -14,7 +14,9 @@ type cliExitError struct{ message string }
 
 func (e cliExitError) Error() string { return e.message }
 
-var terminalCLIs = map[string]string{"claude": "Claude Code", "gemini": "Gemini CLI", "muse": "Muse Code"}
+var terminalCLIs = map[string]string{"claude": "Claude Code", "gemini": "Gemini CLI", "muse": "Muse Code", "qwen": "Qwen3", "deepseek": "DeepSeek-R1", "glm": "GLM-4"}
+
+var ollamaModels = map[string]string{"qwen": "qwen3:8b", "deepseek": "deepseek-r1:8b", "glm": "glm4:9b"}
 
 type terminalCLIReply struct {
 	Device  string    `json:"device"`
@@ -126,11 +128,17 @@ func runTerminalCLI(ctx context.Context, call codexMediaCall, d Device, prompt s
 	if terminalCLIs[name] == "" || len(d.Projects) == 0 {
 		return "", errors.New("Invalid CLI or project / CLI 或项目无效")
 	}
+	executable := name
+	model := ollamaModels[name]
+	if model != "" {
+		executable = "ollama"
+	}
 	cwd := d.Projects[0].Path
 	windows := strings.HasPrefix(cwd, `\\`) || len(cwd) > 2 && cwd[1] == ':'
 	const marker = "__TERMINAL_CLI_EXIT__"
 	unix := `command -v "$TERMINAL_CLI" >/dev/null 2>&1 || { printf '\n__TERMINAL_CLI_EXIT__127\n'; exit; }
 case "$TERMINAL_CLI" in
+ ollama) ollama show "$TERMINAL_MODEL" >/dev/null 2>&1 || { printf '\n__TERMINAL_CLI_EXIT__126\n'; exit; }; printf '%s' "$TERMINAL_INPUT" | ollama run "$TERMINAL_MODEL" ;;
  claude) printf '%s' "$TERMINAL_INPUT" | claude -p --output-format text --permission-mode plan ;;
  gemini) printf '%s' "$TERMINAL_INPUT" | gemini -p 'Answer the prompt on stdin.' --output-format text --approval-mode plan ;;
  muse) f=$(mktemp) || exit 1; trap 'rm -f "$f"' EXIT; printf '%s' "$TERMINAL_INPUT" > "$f" && muse exec --prompt-file "$f" ;;
@@ -143,6 +151,11 @@ $tool=Get-Command $env:TERMINAL_CLI -CommandType Application -ErrorAction Silent
 $code=127
 if($tool){try {
  switch($env:TERMINAL_CLI){
+ 'ollama' {
+    & $tool.Source show $env:TERMINAL_MODEL *> $null
+    if ($LASTEXITCODE -ne 0) { [Console]::Out.WriteLine('__TERMINAL_CLI_EXIT__126'); exit }
+    $env:TERMINAL_INPUT | & $tool.Source run $env:TERMINAL_MODEL
+ }
  'claude' {$env:TERMINAL_INPUT | & $tool.Source -p --output-format text --permission-mode plan}
  'gemini' {$env:TERMINAL_INPUT | & $tool.Source -p 'Answer the prompt on stdin.' --output-format text --approval-mode plan}
  'muse' {$f=[IO.Path]::GetTempFileName();try{[IO.File]::WriteAllText($f,$env:TERMINAL_INPUT); & $tool.Source exec --prompt-file $f}finally{[IO.File]::Delete($f)}}
@@ -156,7 +169,7 @@ if($tool){try {
 		args = []string{"powershell.exe", "-NoProfile", "-NonInteractive", "-Command", win}
 	}
 	id := "vendor-" + uuid()
-	params := map[string]any{"processId": id, "argv": args, "cwd": fileURI(cwd), "tty": false, "pipeStdin": false, "env": map[string]string{"TERMINAL_CLI": name, "TERMINAL_INPUT": prompt}, "envPolicy": map[string]any{"inherit": "all", "ignoreDefaultExcludes": false, "exclude": []string{"CODEX_ACCESS_TOKEN", "CODEX_API_KEY"}, "includeOnly": []string{}, "set": map[string]string{}}}
+	params := map[string]any{"processId": id, "argv": args, "cwd": fileURI(cwd), "tty": false, "pipeStdin": false, "env": map[string]string{"TERMINAL_CLI": executable, "TERMINAL_MODEL": model, "TERMINAL_INPUT": prompt}, "envPolicy": map[string]any{"inherit": "all", "ignoreDefaultExcludes": false, "exclude": []string{"CODEX_ACCESS_TOKEN", "CODEX_API_KEY"}, "includeOnly": []string{}, "set": map[string]string{}}}
 	defer func() {
 		stop, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
@@ -201,8 +214,13 @@ if($tool){try {
 	switch code {
 	case "0":
 		return strings.TrimSpace(output[:p]), nil
+	case "126":
+		if model != "" {
+			return "", cliExitError{fmt.Sprintf("Start Ollama and run ollama pull %s / 请启动 Ollama 并运行 ollama pull %s", model, model)}
+		}
+		return "", cliExitError{fmt.Sprintf("Cannot execute %s / 无法运行 %s", executable, executable)}
 	case "127":
-		return "", cliExitError{fmt.Sprintf("Install %s and check PATH / 请安装 %s 并检查 PATH", name, name)}
+		return "", cliExitError{fmt.Sprintf("Install %s and check PATH / 请安装 %s 并检查 PATH", executable, executable)}
 	default:
 		return "", cliExitError{fmt.Sprintf("%s failed. Check local login, quota, network and CLI version / 请检查本机登录、额度、网络和 CLI 版本", name)}
 	}

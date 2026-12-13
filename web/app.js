@@ -351,7 +351,8 @@ async function refresh({body=true}={}) {
     }
   }
 }
-const cliLabels={claude:"Claude Code",gemini:"Gemini CLI",muse:"Muse Code"};
+const cliLabels={claude:"Claude Code",gemini:"Gemini CLI",muse:"Muse Code",qwen:"Qwen3",deepseek:"DeepSeek-R1",glm:"GLM-4"};
+const ollamaModels = {qwen:"qwen3:8b", deepseek:"deepseek-r1:8b", glm:"glm4:9b"};
 
 function openTerminalCLI(device) {
   const dialog=document.createElement("dialog");
@@ -880,12 +881,31 @@ async function loadBindingMethod() {
     output.textContent = tr("binding.unavailable");
   }
 }
+function updateAssistantHelp() {
+  const form = $("device-form");
+  const provider = form.elements.assistant_cli.value;
+  const model = ollamaModels[provider];
+  const help = $("cli-setup-help");
+  if (model) {
+    help.textContent = tr("cli.ollamaHelp") + " ";
+    help.append(node("code", "", "ollama pull " + model), " " + tr("cli.projectHelp"));
+  } else {
+    help.textContent = provider ? tr("cli.vendorHelp") + " " + tr("cli.projectHelp") : tr("cli.help");
+  }
+  const project = form.elements.project_path;
+  project.required = Boolean(provider);
+  if (provider) project.closest("details").open = true;
+}
+$("device-form").addEventListener("change", e => {
+  if (e.target.name === "assistant_cli") updateAssistantHelp();
+});
 function openDeviceDialog() {
   loadBindingMethod();
   reportBinding("bind_opened");
   $("device-form").hidden = false;
   $("pairing").hidden = true;
   $("device-form").reset();
+  updateAssistantHelp();
   $("device-dialog").showModal();
 }
 function shellQuote(value) {
@@ -1206,10 +1226,13 @@ function showPairing(data,path){
  $("pair-ca-help").hidden=!data.pairing_ca;
  state.pairingCommands={"pair-powershell":powershellPairing(data,location),"pair-shell":shellPairing(data,location)};
  if (Object.hasOwn(cliLabels,data.assistant_cli)) {
-   const cli=data.assistant_cli;
+   const model=ollamaModels[data.assistant_cli];
+   const cli=model ? "ollama" : data.assistant_cli;
    const missing=cli+" CLI missing from PATH / 未在 PATH 找到 "+cli+" CLI";
-   state.pairingCommands["pair-powershell"]="& { $tool = Get-Command "+cli+" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1; if (!$tool) { throw '"+missing+"' }; & $tool.Source --version; if ($LASTEXITCODE -ne 0) { throw 'CLI version check failed / 版本检查失败' };\n"+state.pairingCommands["pair-powershell"]+"\n}";
-   state.pairingCommands["pair-shell"]="(command -v "+cli+" >/dev/null || { echo '"+missing+"' >&2; exit 1; }; "+cli+" --version) && {\n"+state.pairingCommands["pair-shell"]+"\n}";
+   const psCheck = model ? "& $tool.Source show '"+model+"' *> $null; if ($LASTEXITCODE -ne 0) { throw 'Start Ollama / 请启动 Ollama: ollama pull "+model+"' }" : "& $tool.Source --version; if ($LASTEXITCODE -ne 0) { throw 'CLI version check failed / 版本检查失败' }";
+   const shCheck = model ? "ollama show '"+model+"' >/dev/null 2>&1 || { echo 'Start Ollama / 请启动 Ollama: ollama pull "+model+"' >&2; exit 1; }" : cli+" --version";
+   state.pairingCommands["pair-powershell"]="& { $tool = Get-Command "+cli+" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1; if (!$tool) { throw '"+missing+"' }; "+psCheck+"\n"+state.pairingCommands["pair-powershell"]+"\n}";
+   state.pairingCommands["pair-shell"]="(command -v "+cli+" >/dev/null || { echo '"+missing+"' >&2; exit 1; }; "+shCheck+") && {\n"+state.pairingCommands["pair-shell"]+"\n}";
  }
  $("pair-powershell").textContent=tr("app.0c5e70ad77");
  $("pair-shell").textContent=tr("app.f843a7b684");

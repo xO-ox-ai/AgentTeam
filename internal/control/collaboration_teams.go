@@ -54,6 +54,7 @@ func (t *fixedTeam) editableBy(session browserSession) bool {
 
 func (s *Server) fixedTeams(w http.ResponseWriter, r *http.Request, session browserSession) {
 	var input struct {
+		TemplateOnly         bool               `json:"template_only,omitempty"`
 		GitHubAuthor         string             `json:"github_author,omitempty"`
 		AllowAdditionalRoles bool               `json:"allow_additional_roles,omitempty"`
 		Format               string             `json:"format,omitempty"`
@@ -196,7 +197,9 @@ func (s *Server) fixedTeams(w http.ResponseWriter, r *http.Request, session brow
 		data.SelectedTeams = map[string]string{}
 	}
 	old := data.SelectedTeams[session.Group]
-	data.SelectedTeams[session.Group] = input.ID
+	if created == nil || !input.TemplateOnly {
+		data.SelectedTeams[session.Group] = input.ID
+	}
 	if err := s.store.saveLocked(); err != nil {
 		data.SelectedTeams[session.Group] = old
 		if created != nil {
@@ -209,7 +212,7 @@ func (s *Server) fixedTeams(w http.ResponseWriter, r *http.Request, session brow
 		fail(w, 500, "无法保存固定小队")
 		return
 	}
-	writeJSON(w, 200, map[string]string{"selected": input.ID})
+	writeJSON(w, 200, map[string]string{"selected": data.SelectedTeams[session.Group]})
 }
 
 func (s *Store) resolveTeamMembers(members []teamMember, session browserSession, portable bool) error {

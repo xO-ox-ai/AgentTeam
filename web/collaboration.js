@@ -1056,7 +1056,7 @@ export function mountCollaboration({
   }
 
   function assistantOptions(value) {
-    return [["","Codex"],["claude","Claude Code"],["gemini","Gemini CLI"],["muse","Muse Code"]].map(([id,name])=>option(id,name,value || "")).join("");
+    return [["","Codex"],["claude","Claude Code"],["gemini","Gemini CLI"],["muse","Muse Code"],["qwen","Qwen3"],["deepseek","DeepSeek-R1"],["glm","GLM-4"]].map(([id,name])=>option(id,name,value || "")).join("");
   }
   function limitFields(run) {
     return `<label>${tr("ops.dispatchLimit")}<input name="max_dispatch" type="number" min="0" max="10000" value="${Number(run?.max_dispatch || 0)}"></label>
@@ -1608,6 +1608,7 @@ export function mountCollaboration({
       }
     }
     const dismissAction = parent ? "back-settings" : "close";
+    const dismissLabel = kind === "fixed-teams" ? (parent ? tr("collaboration.2bab713fde") : tr("app.3fd47edce4")) : tr("collaboration-chat.2cd0f3be87");
     dialog.classList.toggle("collaboration-plan", kind === "plan");
     dialog.innerHTML = `
       <form data-form="${kind}"${kind === "plan" ? ' id="collaboration-draft-editor" novalidate' : ""}>
@@ -1618,7 +1619,7 @@ export function mountCollaboration({
         ${body}
         <div class="collaboration-feedback" data-editor-error role="status"></div>
         <div class="collaboration-actions">${extra}${afterForm ? "" : `
-          <button type="button" class="secondary" data-action="${dismissAction}">${tr("collaboration-chat.2cd0f3be87")}</button>
+          <button type="button" class="secondary" data-action="${dismissAction}">${dismissLabel}</button>
           ${submitLabel ? `<button type="submit" class="${kind === "delete" ? "danger" : "primary"}">${submitLabel}</button>` : ""}
         `}
         </div>
@@ -1831,10 +1832,10 @@ export function mountCollaboration({
   function showTeams(settings) {
     availableTeams = settings.teams || [];
     editor("fixed-teams", tr("collaboration.8845ebefcc"), `<label class="template-owner-filter"><input type="checkbox" name="myTeams" ${onlyMyTeams ? "checked" : ""}>${tr("collaboration.5014345a8d")}</label>
-      <label>${tr("collaboration.57fd5df442")}<select name="team"></select></label><p class="fine" data-team-filter-note hidden></p>
+      <label>${tr("team.manageTemplate")}<select name="team"></select></label><p class="fine" data-team-filter-note hidden></p>
       <div class="team-preview" data-team-preview></div><div class="fine" data-team-flow-preview></div><section data-flow-preview></section>
       ${trialPicker()}
-      <div class="team-settings-actions"><button type="button" class="secondary" data-action="new-team">${tr("collaboration.60f98341da")}</button><button type="button" class="secondary" data-edit-team>${tr("collaboration.a8cc2c5d31")}</button><button type="button" class="secondary" data-export-team>${tr("collaboration.76420433f2")} JSON</button><button type="button" class="secondary" data-share-team>${tr("community.share")}</button></div>${jsonTools("team")}`, tr("collaboration.36e0911f03"));
+      <div class="team-settings-actions"><button type="button" class="secondary" data-action="new-team">${tr("collaboration.60f98341da")}</button><button type="button" class="secondary" data-edit-team>${tr("collaboration.a8cc2c5d31")}</button><button type="button" class="secondary" data-export-team>${tr("collaboration.76420433f2")} JSON</button><button type="button" class="secondary" data-share-team>${tr("community.share")}</button></div>${jsonTools("team")}`);
     const form = dialog.querySelector("form");
     bindJsonImport(form);
     const preview = () => {
@@ -1855,22 +1856,20 @@ export function mountCollaboration({
       showFlowDiagram(form,team?.workflow,names);
       paintTeamPortraits(form.querySelector("[data-team-preview]"));
     };
-    let selected=settings.selected || "";
-    const updateOptions=()=>{
-      const teams=settings.teams.filter(t=>!onlyMyTeams || t.builtin || t.can_edit);
-      const hiddenSelection=selected && !teams.some(t=>t.id===selected);
-      form.elements.team.innerHTML=(hiddenSelection ? ("<option disabled selected>"+tr("collaboration.c6977202e7")+"</option>") : "") +
-        option("", tr("collaboration.491c7d1cc6"), selected) + teams.map(t=>option(t.id,teamLabel(t),selected)).join("");
-      form.querySelector('[type="submit"]').disabled=!!hiddenSelection;
-      const note=form.querySelector("[data-team-filter-note]");
-      note.hidden=!onlyMyTeams || teams.length>0;
-      note.textContent=tr("collaboration.323641e2db");
+    const updateOptions = () => {
+      const picker = form.elements.team;
+      const current = picker.value;
+      const teams = settings.teams.filter(t => !onlyMyTeams || t.builtin || t.can_edit);
+      picker.innerHTML = teams.map(t => option(t.id, teamLabel(t), current)).join("");
+      picker.disabled = !teams.length;
+      const note = form.querySelector("[data-team-filter-note]");
+      note.hidden = !!teams.length;
+      note.textContent = tr("team.empty");
+      const trial = form.querySelector("[data-trial]");
+      if (trial) trial.disabled = !teams.length;
       preview();
     };
-    form.elements.team.onchange=()=>{
-      selected=form.elements.team.value;
-      updateOptions();
-    };
+    form.elements.team.onchange = preview;
     form.elements.myTeams.onchange=()=>{
       onlyMyTeams=form.elements.myTeams.checked;
       updateOptions();
@@ -3057,9 +3056,15 @@ export function mountCollaboration({
       if (pendingAction) await performRunAction(pendingAction.run, pendingAction.action, button, form);
       return;
     }
-    if (kind === "fixed-teams" || kind === "edit-team") {
-      const creating = kind === "edit-team";
-      const importedGraph=creating && ["visual","json"].includes(form.elements.workflowSource.value);
+    if (kind === "fixed-teams") {
+      const team = availableTeams.find(t => t.id === form.elements.team.value);
+      if (team && button?.hasAttribute("data-trial")) {
+        await actionWithButton(button, tr("ops.trial"), () => startTrial(form, {trial_team:team}), editorSaveError);
+      }
+      return;
+    }
+    if (kind === "edit-team") {
+      const importedGraph=["visual","json"].includes(form.elements.workflowSource.value);
       let workflow;
       if(importedGraph) {
         try {workflow=JSON.parse(form.querySelector("[data-graph-json]").value);}
@@ -3067,7 +3072,8 @@ export function mountCollaboration({
         if (!workflow || !Array.isArray(workflow.tasks)) return editorError(tr("collaboration.a8710ad11f"));
         if (form.elements.workflowSource.value === "visual" && !workflow.tasks.length && !workflow.gates?.length) workflow = undefined;
       }
-      const body = creating ? {
+      const body = {
+        template_only: true,
         name: form.elements.teamName.value.trim(),
         format:teamFormat, workflow,
         allow_additional_roles:form.elements.allowAdditionalRoles.checked,
@@ -3079,15 +3085,15 @@ export function mountCollaboration({
         failure_retries: Number(form.elements.failureRetries.value),
         task_timeout_minutes: Number(form.elements.taskTimeout.value),
         members: readTeamMembers(form),
-      } : {id: form.elements.team.value};
+      };
       await actionWithButton(button, tr("app.ff509c9ba0"), async current => {
         if(button?.hasAttribute("data-trial")){
           const snapshot=await api(teamsURL+"/preview",{method:"POST",body});
           await startTrial(form,{trial_team:snapshot});return;
         }
         const editing=form.editingTeam;
-        await api(editing ? teamsURL+"/"+encodeURIComponent(editing.id) : teamsURL,{method:editing ? "PATCH" : creating ? "POST" : "PUT",body});
-        if (current()) {dialog.close();setFeedback(creating ? tr("collaboration.f5f6b5072d") : tr("collaboration.1d0ad981ce"));}
+        await api(editing ? teamsURL+"/"+encodeURIComponent(editing.id) : teamsURL,{method:editing ? "PATCH" : "POST",body});
+        if (current()) {dialog.close();setFeedback(tr("team.savedTemplate"));}
       },editorSaveError);
       return;
     }

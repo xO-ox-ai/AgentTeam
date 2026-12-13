@@ -1154,3 +1154,8 @@ button[data-busy="1"]{cursor:wait;opacity:.65}
 .reasoning-range:focus-visible{outline:2px solid #bbf17c66;outline-offset:6px}
 
 .model-panel .follow-setting{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:2px 0 8px;padding:4px 8px;border:0;border-radius:8px;background:transparent;color:#93a18f;font-size:11px}.follow-setting[aria-pressed=true]{color:var(--accent);background:#bbf17c0b}.follow-setting[aria-pressed=false] span{visibility:hidden}.permission-trigger{color:#9ca99a!important}.permission-trigger[data-mode=full-access]{color:#e6b578!important}.permission-panel{width:min(250px,calc(100vw - 24px))}
+
+.terminal-assistants { min-width: 0; margin: .75rem 0; padding: 0; border: 0; }
+.terminal-assistants > div { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }
+.terminal-assistants label { display: inline-flex; align-items: center; gap: .35rem; margin: 0; padding: .35rem .55rem; border: 1px solid currentColor; border-radius: .35rem; cursor: pointer; }
+.terminal-assistants input[type="radio"] { width: auto; margin: 0; }

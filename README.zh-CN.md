@@ -14,6 +14,8 @@
 
 **欢迎把好用的角色脚本贡献回来。** 在角色目录中选定一个版本，导出 JSON，重新导入试用后，把文件放进自己 Fork 的 `community/roles/` 目录并提交 PR。介绍一下它用在哪个任务、预期交付什么。可参考[发布说明评审角色](community/roles/release-notes-reviewer.json)。
 
+在「固定小队」里预览、创建或编辑小队模板。本次协作用哪支小队，请在「新建协作」的工作目标下方选择。
+
 ### 从社区导入，也把自己的模板分享出去
 
 打开角色目录或固定小队，选择**从社区导入**，预览 GitHub 上的角色提示词或流程，导入后保存为自己的版本。预览和保存后的本地副本都以贡献者的 GitHub 账号署名，例如 `@octocat`。浏览和导入无需 GitHub 账号。浏览器需要能访问 api.github.com，内网也可以导入已下载的 JSON。
@@ -36,7 +38,7 @@
 **Docker Hub** 提供已构建的 Linux AMD64 镜像。[查看镜像标签](https://hub.docker.com/r/xooooxx/agentteam/tags)
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.4
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.5
 ```
 
 **Docker Compose** 会从源码构建镜像，并将工作区保存在命名卷中。
@@ -49,12 +51,12 @@ docker compose up -d --build
 
 打开 `http://127.0.0.1:8080`，输入用户名与至少 12 个字符的密码，点击“创建账号”。
 
-**Docker 离线部署**适合不能直接拉取镜像的内网服务器。下载 Linux AMD64 镜像和校验文件，在下载目录运行以下命令。[镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.4)
+**Docker 离线部署**适合不能直接拉取镜像的内网服务器。下载 Linux AMD64 镜像和校验文件，在下载目录运行以下命令。[镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.5)
 
 ```sh
-sha256sum -c agentteam-0.2.4-linux-amd64.tar.sha256
-docker load -i agentteam-0.2.4-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.4
+sha256sum -c agentteam-0.2.5-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.5-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.5
 ```
 
 **源码运行**需要 Go 1.26 或更新版本。在项目目录运行 `go run ./cmd/agentteam`，或用 `go build -trimpath -o agentteam ./cmd/agentteam` 编译独立程序。网页资源已随程序内置。
@@ -77,6 +79,22 @@ AGENTTEAM_DATABASE_DSN=postgres://agentteam:YOUR_PASSWORD@db.example.com:5432/ag
 
 旧版首次升级会自动将 `state.json` 导入 SQL。从 SQLite 改用新的 PostgreSQL 空库时，服务会从挂载的 SQLite 库迁入记录。如果数据库无法连接或与实例身份不符，服务会停止启动。备份时同时保存 PostgreSQL 和整个 `/data`，包括 `secret` 和 `storage.id`。切回旧后端或旧版本时，恢复升级前对应的整套备份。升级确认后可把旧 JSON 移到受保护的备份目录。
 
+### 绑定设备时选择助手或本地模型
+
+打开「接入一台电脑」，可以直接选择 **Codex、Claude Code、Gemini CLI、Muse Code、Qwen3、DeepSeek-R1 或 GLM-4**。七种选项都通过目标电脑上的官方 Codex 执行器连接。使用 Claude、Gemini 或 Muse 时，先在目标电脑安装对应的 CLI 并登录。选择 Codex 以外的终端时，还需填写该电脑上的项目目录。最后复制绑定页生成的 Windows PowerShell 或 Linux/macOS 命令，在目标电脑上执行。
+
+![绑定设备页面上的七个选项，图中已选中 Qwen3](docs/screenshots/bind-assistant-zh-CN.png)
+
+使用本地模型时，请在目标电脑安装并启动 Ollama，然后运行所选模型对应的命令。
+
+| 模型 | 在目标电脑执行 |
+| --- | --- |
+| Qwen3 | `ollama pull qwen3:8b` |
+| DeepSeek-R1 | `ollama pull deepseek-r1:8b` |
+| GLM-4 | `ollama pull glm4:9b` |
+
+绑定命令会检查所选模型是否可用。终端上线后，就可以向它提问，也可以为它分配小队中的文本任务。
+
 ### 让内网电脑接入
 
 官方 Codex 直接连接另一台电脑时要求使用 HTTPS。本机回环地址也支持 HTTP。
@@ -89,7 +107,7 @@ AGENTTEAM_DATABASE_DSN=postgres://agentteam:YOUR_PASSWORD@db.example.com:5432/ag
 1. **启动容器。** 使用 Compose 时，将上表中的参数填入项目的 `.env`，执行 `docker compose up -d --build`。只有内网 IP 时也可以复制下面的 Docker Run 命令。
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.4
+docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.5
 ```
 
 2. **打开管理网页。** 已有受信任域名时，直接打开域名。使用内建 HTTPS 时，在 Docker 服务器执行下面的命令，把打印出的命令复制到打开网页的电脑上，用 PowerShell 执行。Mac 或 Linux 将末尾的 `windows` 换成 `macos` 或 `linux`。命令会将本次部署的根证书加入浏览器电脑的用户或系统信任库。随后打开 `https://192.168.1.10:8443`。使用 Compose 时改用 `docker compose exec -T agentteam agentteam-entrypoint browser-trust windows`。如果单位管理的浏览器使用单独的信任库，可用 `docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt` 导出公开根证书并导入浏览器。

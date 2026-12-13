@@ -427,7 +427,7 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	}
 	t.Log("Codex executable resolved automatically from authenticated installation directory without PATH")
 	t.Log("Unmodified executor completed hybrid Noise handshake and JSON-RPC initialization")
-	for _, vendor := range []string{"claude", "gemini", "muse"} {
+	for _, vendor := range []string{"claude", "gemini", "muse", "qwen", "deepseek", "glm"} {
 		t.Run(vendor, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
