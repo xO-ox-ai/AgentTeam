@@ -21,7 +21,8 @@ type Project struct {
 	Path string `json:"path"`
 }
 type Device struct {
-	ID string `json:"id"`
+	AssistantCLI string `json:"assistant_cli,omitempty"`
+	ID           string `json:"id"`
 
 	IndexedThreads          int       `json:"indexed_threads,omitempty"`
 	IndexedActiveThreads    int       `json:"indexed_active_threads,omitempty"`
@@ -103,6 +104,8 @@ type Request struct {
 	PayloadHash     string    `json:"payload_hash"`
 }
 type diskState struct {
+	CLIReplies                  map[string]terminalCLIReply          `json:"cli_replies,omitempty"`
+	ProjectDecisions            map[string][]projectDecision         `json:"project_decisions,omitempty"`
 	AccountRoles                map[string]map[string]roleTemplate   `json:"account_roles,omitempty"`
 	Accounts                    map[string]accountRecord             `json:"accounts,omitempty"`
 	FixedTeams                  map[string]*fixedTeam                `json:"fixed_teams,omitempty"`

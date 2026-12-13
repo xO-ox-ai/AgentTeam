@@ -339,6 +339,9 @@ func advanceCollaborationGates(run *collaborationRun, byID map[string]*collabora
 			continue
 		}
 		verdict, report := parseCollaborationVerdict(source.Result)
+		if verdict == "pass" && !completeReviewEvidence(source.Criteria, report) {
+			verdict = ""
+		}
 		if verdict == "" {
 			gate.Status, gate.Message = "awaiting_decision", "未收到有效的检查结论，请核对原会话并选择结论"
 			continue
@@ -366,6 +369,7 @@ func recordCollaborationGate(gate *collaborationGate, outcome, source, report st
 
 func queueCollaborationAttempt(task *collaborationTask) {
 	archiveCollaborationAttempt(task)
+	task.Signoff = nil
 	task.Status, task.Error, task.Result, task.RequestID, task.DispatchAccepted = "queued", "", "", "", false
 	task.ArtifactFiles = nil
 }
@@ -471,6 +475,9 @@ func collaborationDependencies(run *collaborationRun, task *collaborationTask, b
 	var pending, blocked string
 	waitForAny := task.DependencyMode == "any"
 	for _, id := range task.Dependencies {
+		if task.JoinChildren && byID[id] != nil && byID[id].Status == "skipped" {
+			continue
+		}
 		status, reason := collaborationDependency(run, task, byID[id], byID)
 		switch status {
 		case "completed":

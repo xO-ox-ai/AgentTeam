@@ -54,7 +54,7 @@
     <div id="workspace" class="workspace" hidden>
       <aside id="sidebar" class="sidebar">
         <div class="brand"
-          ><img class="brand-mark" src="/brand/agentteam-mark.svg" alt="" width="30" height="30" />AgentTeam<span id="app-version" class="version">v0.2.3</span></div
+          ><img class="brand-mark" src="/brand/agentteam-mark.svg" alt="" width="30" height="30" />AgentTeam<span id="app-version" class="version">v0.2.4</span></div
         >
         <button id="home" class="home-link" type="button" aria-label="@@page.a27516bf47@@">
           <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z" /></svg>
@@ -261,6 +261,22 @@
           </button>
         </div>
         <p>@@page.d87fcf13d2@@</p>
+        <section aria-live="polite">
+          <p id="binding-method"></p>
+          <details id="binding-helper">
+            <summary>@@binding.guide@@</summary>
+            <p>@@binding.export@@</p>
+            <select id="binding-os" aria-label="@@binding.platform@@">
+              <option value="windows-amd64.exe">Windows x64</option><option value="windows-arm64.exe">Windows ARM64</option>
+              <option value="darwin-arm64">macOS · Apple Silicon</option><option value="darwin-amd64">macOS · Intel</option>
+              <option value="linux-amd64">Linux x64</option><option value="linux-arm64">Linux ARM64</option>
+            </select>
+            <pre id="binding-export"></pre>
+            <p>@@binding.run@@</p>
+          </details>
+        </section>
+        <label>@@cli.select@@<select name="assistant_cli"><option value="">Codex</option><option value="claude">Claude Code</option><option value="gemini">Gemini CLI</option><option value="muse">Muse Code</option></select></label>
+        <p class="fine">@@cli.help@@</p>
         <label for="codex-location">@@page.643f8b594d@@</label>
         <input id="codex-location" name="codex_path" maxlength="4096" placeholder="@@page.6536b3e7bc@@" aria-describedby="codex-location-help" />
         <p id="codex-location-help" class="fine">@@page.5e9db39f8e@@</p>
@@ -270,7 +286,7 @@
           <label>@@page.867698fb7b@@<input name="project_name" placeholder="@@page.994f6f0518@@" /></label>
           <label>@@page.09869bf651@@<input name="project_path" placeholder="@@page.09c9d496b1@@" /></label>
         </details>
-        <button type="submit" class="primary wide">
+        <button type="submit" id="device-submit" class="primary wide">
           @@page.f5958bc7c9@@
         </button>
       </form>

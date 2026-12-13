@@ -94,6 +94,8 @@ function stationIdentity(run, task) {
   return { name, style, office, key: specialized ? baseKey + "/" + profile.id : baseKey };
 }
 const statuses = new Map([
+  ["awaiting_signature",tr("steps.await")],
+  ["needs_answer",tr("ops.awaiting")],
   ["planning", tr("collaboration.ddd3523dda")],
   ["draft", tr("clients.a8b0bd9c65")],
   ["planned", tr("app.13d61fea9f")],
@@ -278,6 +280,7 @@ export function mountCollaboration({
       <button class="text-button" type="button" data-action="refresh">${tr("app.802a407c77")}</button>
     </div>
     <div data-feedback class="collaboration-feedback" role="status"></div>
+    <div data-sign-inbox></div>
     <div data-run-view></div>
     <section class="collaboration-panel collaboration-deliverables" data-deliverables-view aria-label="${tr("collaboration.be331fb137")}" hidden>
       <div class="collaboration-panel-head"><h2>${tr("collaboration.be331fb137")}</h2></div>
@@ -324,6 +327,7 @@ export function mountCollaboration({
   let allowReducedMotion = false;
   let pool = [];
   let runs = [];
+  let signatures=[],availableTeams=[];
   let activeRun = "";
   let activeTask = "";
   let activeGate = "";
@@ -400,10 +404,11 @@ export function mountCollaboration({
     const requestVersion = version;
     const refreshWork = async () => {
       try {
-        const [poolResult, runResult] = await Promise.all([api(poolURL), api(runsURL)]);
+        const [poolResult, runResult, inbox, teamCatalog] = await Promise.all([api(poolURL), api(runsURL),api("/api/signoffs"),availableTeams.length ? Promise.resolve({teams:availableTeams}) : api(teamsURL)]);
         if (version !== requestVersion) return;
         const previous = current();
-        pool = poolResult.devices || [];
+        signatures=inbox||[]; availableTeams=teamCatalog.teams||[];root.querySelector("[data-sign-inbox]").innerHTML=signingInbox(signatures);
+          pool = poolResult.devices || [];
         runs = runResult;
         loaded = true;
         if (!current()) {
@@ -985,10 +990,13 @@ export function mountCollaboration({
           <h2 class="collaboration-run-name">${escapeHTML(run.title)}</h2><div class="collaboration-actions">${badge(run.status)}${planActions}${editFailed}${runActions}${tasks.length ? ("<button class=\"secondary\" type=\"button\" data-action=\"save-run-team\">"+tr("collaboration.e59882ff5c")+"</button>") : ""}</div>
         </div>
         <p class="collaboration-goal">${escapeHTML(run.goal)}</p>
+        ${run.based_on_team_id ? `<p>${tr("catalog.basedOn")} · ${escapeHTML(run.based_on_team_id.startsWith("builtin-") ? (tr("preset."+run.based_on_team_id.slice(8)) || run.based_on_team_name) : run.based_on_team_name)}</p>` : ""}
         <p class="fine collaboration-access-summary">${tr("collaboration.02d5453919")} · ${accessOptions[collaborationAccess(run)].label}</p>
         ${issue}
         ${nextStep ? `<p class="fine collaboration-next-step">${nextStep}</p>` : ""}
       </section>
+      ${workflowResults(run)}
+      ${renderTeamOperations(run)}
       ${office}
       ${workflow}
       <div class="collaboration-detail-grid">
@@ -999,7 +1007,194 @@ export function mountCollaboration({
         ${selectedGate ? renderGateDetails(selectedGate, tasks, run.status, preparing) : showDetails ? renderDetails(selected, preparing) : ""}
       </div>
       ${renderSummary(run.summary)}
+      ${renderReviews(run,run,(run.history?.length || 0)+1)}
+      ${renderDecisions(run)}
       ${renderPhaseHistory(run, openPhases)}`;
+  }
+
+  function stepFields(task,visual=false,locked=false){
+    const attr=key=>visual?'data-setting="'+key+'"':'name="'+key+'"';
+    const area=key=>`<label>${tr("steps."+key)}<textarea ${attr(key)} maxlength="1800" rows="2" ${locked?"readonly":""}>${escapeHTML(task[key]||"")}</textarea></label>`;
+    const choices=availableTeams.map(t=>option(t.id,(t.base_name || t.name)+" · v"+(t.revision||1),task.child_team));
+    if(task.child_team && !availableTeams.some(t=>t.id===task.child_team))choices.push(option(task.child_team,task.child_team,task.child_team));
+    return `<details><summary>${tr("steps.configure")}</summary>${area("required_files")}${area("required_fields")}${area("reviewers")}
+      <label>${tr("steps.child_team")}<select ${attr("child_team")} ${locked?"disabled":""}>${option("",tr("steps.none"),task.child_team)}${choices.join("")}</select></label>
+      <label>${tr("steps.sign_mode")}<select ${attr("sign_mode")} ${locked?"disabled":""}>${["","all","any"].map(v=>option(v,tr("steps."+(v||"none")),task.sign_mode)).join("")}</select></label></details>`;
+  }
+  function signingInbox(rows){
+    if(!rows?.length)return "";
+    return `<section class="collaboration-card"><h2>${tr("steps.inbox")}</h2>${rows.map((s,i)=>`<article><h3>${escapeHTML(s.title)}</h3><p>${escapeHTML(s.owner)} · ${escapeHTML(s.version.slice(0,8))}</p><p class="collaboration-goal">${escapeHTML(s.material)}</p>
+      ${(s.files||[]).map(f=>`<a href="/api/signoffs/${encodeURIComponent(s.run)}/${encodeURIComponent(s.version)}/files/${encodeURIComponent(f.key)}?download=1">${escapeHTML(f.name)}</a>`).join(" · ")}
+      <button type="button" data-action="sign-vote" data-ix="${i}" data-yes="1">${tr("steps.approve")}</button>
+      <button type="button" data-action="sign-vote" data-ix="${i}">${tr("steps.decline")}</button></article>`).join("")}</section>`;
+  }
+  function workflowResults(run){
+    const signing=(run.tasks||[]).filter(t=>t.signoff || t.status==="awaiting_signature");
+    let html=signing.map(t=>`<p>${escapeHTML(t.title)} · ${tr("steps.sign_mode")} · ${tr("steps."+t.sign_mode)} ${escapeHTML((t.signoff?.recipients||[]).map(r=>r+" "+(t.signoff?.votes?.[r]?(t.signoff.votes[r].accepted?"✓":"×"):"…")).join("、"))}
+      ${t.status==="awaiting_signature"?`<button data-action="sign-invite" type="button" data-step="${escapeHTML(t.id)}">${tr("steps.invite")}</button>`:""}</p>`).join("");
+    if(run.batch?.length)html+=`<details><summary>${tr("steps.batch")} · ${run.batch.length}</summary>${run.batch.map((b,i)=>{
+      const tasks=(run.tasks||[]).filter(t=>t.batch_index===i+1);
+      const failed=tasks.find(t=>t.status==="failed");return `<p>${i+1}. ${escapeHTML(b.name)} · ${tasks.filter(t=>t.status==="completed").length}/${tasks.length}${failed && ["failed","completed"].includes(run.status)?` <button type="button" data-action="batch-redo" data-step="${escapeHTML(failed.id)}">${tr("ops.redo")}</button>`:""}</p>`;
+    }).join("")}</details>`;
+    return html;
+  }
+  function inviteSigners(run,task){
+    if(!task)return;
+    const files=(run.review_history||[]).filter(item=>item.task_id===task.id).at(-1)?.files||[];
+    const box=document.createElement("dialog");
+    box.className="collaboration-dialog";
+    box.innerHTML=`<form><h2>${tr("steps.invite")} · ${escapeHTML(task.title)}</h2>
+      <label>${tr("steps.recipients")}<textarea required name="accounts">${escapeHTML((task.signoff?.recipients||[]).join("\n"))}</textarea></label>
+      <label>${tr("steps.material")}<textarea name="material" required rows="6" maxlength="4000">${escapeHTML(task.signoff?.material||task.result||"")}</textarea></label>
+      ${files.filter(f=>f.archive).map(f=>`<label><input type="checkbox" name="file" value="${escapeHTML(f.archive.split("/").at(-1))}">${escapeHTML(f.name)}</label>`).join("")}
+      <p role="alert"></p><button type="submit">${tr("steps.send")}</button><button type="button">${tr("decision.cancel")}</button></form>`;
+    const form=box.querySelector("form");form.querySelector("[type=button]").onclick=()=>box.close();
+    form.onsubmit=async e=>{e.preventDefault();const submit=form.querySelector("[type=submit]");if(submit.disabled)return;submit.disabled=true;
+      try{await api("/api/signoffs/"+encodeURIComponent(run.id),{method:"POST",body:{task:task.id,revision:run.revision,material:form.elements.material.value,recipients:form.elements.accounts.value.split(/[\n,，]+/).map(s=>s.trim()).filter(Boolean),keys:new FormData(form).getAll("file")}});box.close();await refresh();}
+      catch(err){form.querySelector("[role=alert]").textContent=err.message;}finally{submit.disabled=false;}};
+    box.addEventListener("close",()=>box.remove(),{once:true});document.body.append(box);box.showModal();
+  }
+
+  function assistantOptions(value) {
+    return [["","Codex"],["claude","Claude Code"],["gemini","Gemini CLI"],["muse","Muse Code"]].map(([id,name])=>option(id,name,value || "")).join("");
+  }
+  function limitFields(run) {
+    return `<label>${tr("ops.dispatchLimit")}<input name="max_dispatch" type="number" min="0" max="10000" value="${Number(run?.max_dispatch || 0)}"></label>
+      <label>${tr("ops.timeLimit")}<input name="max_minutes" type="number" min="0" max="43200" value="${Number(run?.max_minutes || 0)}"></label>`;
+  }
+  function trialPicker() {
+    const examples=runs.filter(r=>r.status==="completed" || r.status==="failed");
+    if(!examples.length)return "";
+    return `<label>${tr("ops.example")}<select data-trial-source>${examples.map(r=>option(r.id,r.title,"")).join("")}</select></label><button type="button" data-trial class="secondary">${tr("ops.trial")}</button>`;
+  }
+  async function startTrial(form, config) {
+    const source=runs.find(r=>r.id===form.querySelector("[data-trial-source]").value);
+    const request={title:tr("ops.trial")+" · "+source.title.slice(0,45),goal:source.goal,template_id:source.template_id,team_id:"",device_id:source.device_id,project_id:source.project_id,access_mode:source.access_mode,model_config:source.model_config,trial_of:source.id,...config};
+    const fingerprint=JSON.stringify(request);
+    if(form.trialFingerprint!==fingerprint){form.trialFingerprint=fingerprint;form.trialRequest=requestID();}
+    const created=await api(runsURL,{method:"POST",body:{...request,request_id:form.trialRequest}});
+    dialog.close();
+    updateRun(created);
+    await refresh();
+    setFeedback(tr("ops.trialCreated")+" · "+created.title);
+  }
+  function renderTeamOperations(run) {
+    const tasks=run.tasks || [];
+    const pending=(run.questions || []).filter(q=>!q.answer && run.status==="running" && tasks.some(t=>t.id===q.task && t.status==="needs_answer"));
+    const limited=run.max_dispatch && run.dispatch_count>=run.max_dispatch || run.max_minutes && Date.now()>=Date.parse(run.window_start)+run.max_minutes*60000;
+    const waitingFor=id=>tasks.filter(t=>(t.dependencies||[]).includes(id) && ["waiting","queued"].includes(t.status)).map(t=>t.title).join("、");
+    const uncertain=tasks.filter(t=>run.status==="unknown" && t.status==="unknown" && t.assistant_cli);
+    const pendingApprovals=tasks.filter(t=>t.status==="approval" || t.schedule_status==="approval");
+    const control=(action,label,attrs="")=>`<button type="button" class="secondary" data-action="${action}" ${attrs}>${tr(label)}</button>`;
+    return `<section class="collaboration-card"><div class="collaboration-head"><h2>${tr("ops.inbox")} · ${pending.length}</h2></div>
+      ${pending.map(q=>`<p><strong>${escapeHTML(tasks.find(t=>t.id===q.task)?.title)}</strong> · ${escapeHTML(q.text)} ${waitingFor(q.task) ? " · "+tr("ops.waiting")+escapeHTML(waitingFor(q.task)) : ""} ${control("team-answer","ops.answer",'data-id="'+escapeHTML(q.id)+'"')}</p>`).join("")}
+      ${uncertain.map(t=>control("team-settled","ops.settled",'data-task-id="'+escapeHTML(t.id)+'"')+" · "+escapeHTML(t.title)).join(" ")}
+      ${pendingApprovals.map(t=>`<p>${escapeHTML(t.title)} · ${tr("ops.approval")} ${reviewThread(t.device_id,t.status==="approval"?t.thread_id:t.scheduled_thread_id)}</p>`).join("")}
+      ${(run.questions||[]).filter(q=>q.answer).map(q=>`<details><summary>${escapeHTML(q.text)}</summary><p>${escapeHTML(q.answer)}</p></details>`).join("")}
+      <p class="fine">${tr("ops.dispatches")} · ${run.dispatch_count || 0}${run.max_dispatch?" / "+run.max_dispatch:""} ${run.max_minutes?" · "+run.max_minutes+" min":""} ${limited?tr("ops.paused"):""}</p>
+      ${control("team-limits","ops.limits")} ${["completed","failed"].includes(run.status) ? control("team-redo","ops.redo"):""} ${runs.length>1?control("team-compare","ops.compare"):""}</section>`;
+  }
+  function runOperationDialog(run,action,button) {
+    const box=document.createElement("dialog");
+    box.className="collaboration-dialog";
+    const questions=run.questions || [];
+    const question=questions.find(q=>q.id===button.dataset.id);
+    const other=runs.filter(r=>r.id!==run.id);
+    const title={answer:"ops.answer",limits:"ops.limits",redo:"ops.redo",compare:"ops.compare"}[action];
+    const fields={
+      answer:`<label>${escapeHTML(question?.text || "")}<textarea required name="text" maxlength="800"></textarea></label><label><input type="checkbox" name="remember">${tr("ops.remember")}</label>`,
+      limits:limitFields(run)+`<p>${tr("ops.renew")}</p>`,
+      redo:`<select name="task">${(run.tasks||[]).map(t=>option(t.id,t.title,"")).join("")}</select><label>${tr("ops.change")}<textarea name="text" maxlength="800"></textarea></label>`,
+      compare:`<select name="comparison">${other.map(r=>option(r.id,r.title,run.trial_of)).join("")}</select>`
+    };
+    box.innerHTML=`<form><h2>${tr(title)}</h2>${fields[action]}<section data-output></section><p role="alert"></p><button class="primary" type="submit">${tr(action==="redo"?"ops.preview":title)}</button><button type="button" class="secondary">${tr("decision.cancel")}</button></form>`;
+    const form=box.querySelector("form"), output=form.querySelector("[data-output]"), submit=form.querySelector("[type=submit]");
+    form.querySelector("[type=button]").onclick=()=>box.close();
+    let preview=false;
+    function comparison(){
+      const selected=other.find(r=>r.id===form.elements.comparison.value);
+      output.replaceChildren();
+      for(const item of [selected,run]){
+        if(!item)continue;
+        const section=document.createElement("section");
+        const heading=document.createElement("h3");heading.textContent=item.title;section.append(heading);
+        const elapsed=Math.max(0,Math.round((Date.parse(item.updated_at)-Date.parse(item.created_at))/1000));
+        const report=[item.goal, elapsed+" s · "+tr("ops.dispatches")+" "+(item.total_dispatches??item.dispatch_count??0)];
+        for(const task of item.tasks||[]){
+          report.push(task.title+" · "+(statuses.get(task.status)||task.status)+" · "+tr("review.attempt")+" "+((task.attempts?.length||0)+1));
+          if(task.result)report.push(task.result);
+        }
+        for(const row of item.review_history||[])for(const c of row.checks||[])report.push(c.item+" · "+tr("review."+c.status));
+        if(item.summary)report.push(item.summary);
+        const body=document.createElement("p");body.className="collaboration-goal";body.textContent=report.join("\n");section.append(body);output.append(section);
+      }
+    }
+    if(action==="compare"){submit.hidden=true;form.elements.comparison.onchange=comparison;comparison();}
+    if(action==="redo" && button.dataset.step)form.elements.task.value=button.dataset.step;
+    if(action==="redo")form.elements.task.onchange=()=>{preview=false;output.textContent="";submit.textContent=tr("ops.preview");};
+    form.onsubmit=async event=>{
+      event.preventDefault();if(submit.disabled)return;submit.disabled=true;
+      try{
+        const body={revision:run.revision};
+        if(action==="limits"){body.max_dispatch=Number(form.elements.max_dispatch.value);body.max_minutes=Number(form.elements.max_minutes.value);}
+        if(action==="answer"){body.id=question.id;body.text=form.elements.text.value;body.remember=form.elements.remember.checked;}
+        if(action==="redo"){body.task=form.elements.task.value;body.text=form.elements.text.value;}
+        const operation=action==="redo" && !preview?"redo-preview":action;
+        const result=await api(runPath(run.id)+"/operations/"+operation,{method:"POST",body});
+        if(operation==="redo-preview"){
+          preview=true;output.textContent=tr("ops.redo")+" · "+result.redo.join("、")+" / "+tr("ops.keep")+" · "+(result.keep||[]).join("、");submit.textContent=tr("ops.confirmRedo");return;
+        }
+        box.close();updateRun(result);await refresh();
+      }catch(error){form.querySelector("[role=alert]").textContent=error.message;}finally{submit.disabled=false;}
+    };
+    box.addEventListener("close",()=>box.remove(),{once:true});document.body.append(box);box.showModal();
+  }
+
+  function decisionButton(phase,task="",replaces="",attempt=0) {
+    return `<button type="button" class="secondary" data-action="record-decision" data-phase="${phase}" data-attempt="${attempt}" data-source-task="${escapeHTML(task)}" data-replaces="${escapeHTML(replaces)}">${tr(replaces?"decision.replace":"decision.save")}</button>`;
+  }
+
+  function renderDecisions(run) {
+    const phase=(run.history?.length || 0)+1;
+    return `<section class="collaboration-card"><h2>${tr("decision.title")}</h2>${(run.decisions || []).map(d=>`<article><strong>${escapeHTML(d.text)}</strong> ${d.superseded_by?tr("decision.superseded"):""}<p>${escapeHTML(d.reason || "")}</p><small>${escapeHTML(d.source)} · ${tr("review.phase")} ${d.phase}</small>
+      ${reviewThread(d.device_id,d.thread_id)} ${!d.superseded_by?decisionButton(phase,"",d.id):""}</article>`).join("")}${decisionButton(phase)}</section>`;
+  }
+
+  function reviewThread(device,thread) {
+    return thread && openThread && deviceFor(device) ? `<button type="button" class="text-button" data-action="thread" data-device="${escapeHTML(device)}" data-thread="${escapeHTML(thread)}">${tr("collaboration.a64437a35f")} ↗</button>` : "";
+  }
+
+  function renderReviews(run,phase,number) {
+    if (!phase.review_history?.length) return "";
+    return `<section class="collaboration-card"><h2>${tr("review.history")}</h2>${phase.review_history.map(row=>`<details><summary>${escapeHTML(row.task)} · ${tr("review.attempt")} ${row.attempt} · ${badge(row.status)}</summary>
+      ${(row.checks||[]).map(c=>`<p><b>${escapeHTML(c.item)}</b> · ${tr("review."+c.status)}<br>${escapeHTML(c.evidence||"")}</p>`).join("")}
+      <p class="collaboration-goal">${escapeHTML(row.result)}</p>
+      ${(row.files||[]).map(f=> f.archive ? `<a href="/api/collaborations/${f.archive.split("/").map(encodeURIComponent).join("/")}?download=1">${escapeHTML(f.name)}</a>` : escapeHTML(f.name)).join(" · ")}
+      ${reviewThread(row.device,row.thread)} ${decisionButton(number,row.task_id,"",row.attempt)}</details>`).join("")}
+      ${(phase.gates||[]).flatMap(g=>(g.history||[]).map(h=>`<p>${escapeHTML(g.title)} · ${tr("review.attempt")} ${h.attempt+1} · ${escapeHTML(gateOutcomes.get(h.outcome)||h.outcome)} · ${escapeHTML(h.report||"")}</p>`)).join("")}</section>`;
+  }
+
+  function editDecision(run,button) {
+    const box=document.createElement("dialog");
+    box.className="collaboration-dialog";
+    box.innerHTML=`<form><h2>${tr("decision.save")}</h2><label>${tr("decision.text")}<textarea name="text" required maxlength="800"></textarea></label><label>${tr("decision.reason")}<textarea name="reason" maxlength="800"></textarea></label><p role="alert"></p><button type="submit" class="primary">${tr("decision.save")}</button><button type="button" class="secondary">${tr("decision.cancel")}</button></form>`;
+    document.body.append(box);
+    box.addEventListener("close",()=>box.remove(),{once:true});
+    const form=box.querySelector("form");
+    form.querySelector("[type=button]").onclick=()=>box.close();
+    const original=run.decisions?.find(d=>d.id===button.dataset.replaces);
+    if(original)form.elements.text.value=original.text;
+    const id=requestID();
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      const submit=form.querySelector("[type=submit]");
+      submit.disabled=true;
+      try {
+        await api(runPath(run.id)+"/decisions",{method:"POST",body:{id,text:form.elements.text.value,reason:form.elements.reason.value,phase:Number(button.dataset.phase),task_id:button.dataset.sourceTask,attempt:Number(button.dataset.attempt),replaces:button.dataset.replaces}});
+        box.close();await refresh();
+      } catch(error){form.querySelector("[role=alert]").textContent=error.message;submit.disabled=false;}
+    };
+    box.showModal();
   }
 
   function renderPhaseHistory(run, openPhases) {
@@ -1013,6 +1208,7 @@ export function mountCollaboration({
         return `<details data-collaboration-phase="${escapeHTML(id)}"${openPhases.has(id) ? " open" : ""}>
           <summary><strong>${escapeHTML(phase.goal)}</strong><small class="fine">${escapeHTML(date)}</small></summary>
           ${renderSummary(phase.summary)}
+          ${renderReviews(run,phase,run.history.length-index)}
           ${phase.deliverables?.length ? `<div class="collaboration-deliverables-list" aria-label="${tr("collaboration.71765db00f")}">${phase.deliverables.map((item) =>
             `<article class="collaboration-deliverable">${renderDeliverable(item)}</article>`).join("")}</div>` : ""}
           ${phase.gates?.length ? `<ul class="collaboration-history-tasks">${phase.gates.map((gate) => `<li>
@@ -1633,9 +1829,11 @@ export function mountCollaboration({
   }
 
   function showTeams(settings) {
+    availableTeams = settings.teams || [];
     editor("fixed-teams", tr("collaboration.8845ebefcc"), `<label class="template-owner-filter"><input type="checkbox" name="myTeams" ${onlyMyTeams ? "checked" : ""}>${tr("collaboration.5014345a8d")}</label>
       <label>${tr("collaboration.57fd5df442")}<select name="team"></select></label><p class="fine" data-team-filter-note hidden></p>
       <div class="team-preview" data-team-preview></div><div class="fine" data-team-flow-preview></div><section data-flow-preview></section>
+      ${trialPicker()}
       <div class="team-settings-actions"><button type="button" class="secondary" data-action="new-team">${tr("collaboration.60f98341da")}</button><button type="button" class="secondary" data-edit-team>${tr("collaboration.a8cc2c5d31")}</button><button type="button" class="secondary" data-export-team>${tr("collaboration.76420433f2")} JSON</button><button type="button" class="secondary" data-share-team>${tr("community.share")}</button></div>${jsonTools("team")}`, tr("collaboration.36e0911f03"));
     const form = dialog.querySelector("form");
     bindJsonImport(form);
@@ -1815,6 +2013,8 @@ export function mountCollaboration({
       const referenced = (graph.gates || []).some(g => [g.source_task_id,g.repair_task_id].includes(task.id));
       const others = tasks.filter(t => t !== task);
       panel.innerHTML = `<div class="flow-step-fields"><label>${tr("flow.step")}<select data-current-step>${tasks.map(t=>option(t.id,t.title || tr("flow.untitled"),selected)).join("")}</select></label>
+        ${stepFields(task,true)}
+        <label>${tr("review.criteria")}<textarea data-step-criteria rows="3" maxlength="1800">${escapeHTML(task.criteria || "")}</textarea></label>
         <label>${tr("flow.title")}<input data-step-title maxlength="100" value="${escapeHTML(task.title)}"></label>
         <label>${tr("flow.owner")}<select data-step-owner>${labels.has(role) ? "" : option(role,tr("flow.missingRole"),role)}${roster.map(m=>option(m.profile.id,labels.get(m.profile.id),role)).join("")}</select></label></div>
         ${others.length ? `<fieldset class="flow-dependencies"><legend>${tr("flow.after")}</legend>${others.map(t=>`<label><input type="checkbox" data-step-after="${escapeHTML(t.id)}" ${task.dependencies?.includes(t.id) ? "checked" : ""}>${escapeHTML(t.title || tr("flow.untitled"))}</label>`).join("")}</fieldset>` : ""}
@@ -1826,6 +2026,8 @@ export function mountCollaboration({
       draw();
       bindReview(task,others);
       panel.querySelector("[data-current-step]").onchange = e => pick(e.target.value);
+      for(const field of panel.querySelectorAll("[data-setting]"))field.oninput=()=>{task[field.dataset.setting]=field.value;commit();};
+      panel.querySelector("[data-step-criteria]").oninput = event => {task.criteria = event.target.value; commit();};
       const title = panel.querySelector("[data-step-title]");
       title.oninput = () => {
         task.title = title.value;
@@ -1916,6 +2118,7 @@ export function mountCollaboration({
       <label>${tr("collaboration.0db981ec3c")}<input type="number" name="taskTimeout" min="1" max="1440" placeholder="${tr("collaboration.daddf59dc6")}"></label>
       </details>
       <section data-flow-preview></section>
+      ${trialPicker()}
       <p class="fine">${tr("collaboration.92c45d7f23")}</p>`, tr("collaboration.bbba898d6e"));
     const form = dialog.querySelector("form");
     bindJsonImport(form);
@@ -2005,7 +2208,8 @@ export function mountCollaboration({
       return {
         profile: {...ref, role:form.memberCatalog[ref.id].role, name:row.querySelector("[data-member-name]").value.trim(), prompt:row.querySelector("[data-member-prompt]").value.trim()},
         count: Number(row.querySelector("[data-team-count]").value),
-        execution_mode: row.querySelector("[data-team-mode]").value,
+        assistant_cli:row.querySelector("[data-team-cli]").value,
+          execution_mode: row.querySelector("[data-team-mode]").value,
         model_selection: selectedModel(row.querySelector("[data-model-device]")),
       };
     });
@@ -2121,6 +2325,7 @@ export function mountCollaboration({
     const catalog = form.memberCatalog;
     const t = catalog[id];
     if (!t) return;
+    const lead=t.role==="coordinator";
     const deviceID = online()[0]?.id || "";
     form.querySelector("[data-team-members]").insertAdjacentHTML("beforeend", `<section class="team-member-card" data-team-member="${escapeHTML(id)}">
       <header>${teamPortrait(id)}<strong data-roster-name></strong>
@@ -2129,6 +2334,7 @@ export function mountCollaboration({
       <details><summary>${tr("team.memberSettings")}</summary>
       <label>${tr("collaboration.b3f4ec01e4")}<select data-team-version required></select></label>
       <details><summary>${tr("collaboration.817ee126dd")}</summary><label>${tr("collaboration.519006fe53")}<input data-member-name required maxlength="80"></label><label>${tr("collaboration.6d513de90d")}<textarea data-member-prompt required rows="4"></textarea></label></details>
+      <label>${tr("ops.assistant")}<select data-team-cli ${lead?"disabled":""}>${assistantOptions(member?.assistant_cli)}</select></label>
       <label>${tr("collaboration.9474ec219e")}<select data-team-mode>${[...executionModes].map(([key,label]) => option(key,label,"")).join("")}</select></label>
       ${modelField(deviceID,member?.model_selection)}
       </details></section>`);
@@ -2136,7 +2342,6 @@ export function mountCollaboration({
     paintTeamPortraits(row);
     const versions = row.querySelector("[data-team-version]");
     versions.innerHTML = profileOptions({[id]:t},t.role,profileKey(t.versions.find(v => v.version === t.preferred_version) || t.versions.at(-1)));
-    const lead = t.role === "coordinator";
     const count = row.querySelector("[data-team-count]");
     count.disabled = lead;
     count.value = lead ? "1" : "";
@@ -2202,17 +2407,12 @@ export function mountCollaboration({
       if (name.length + character.length + suffix.length > 80) break;
       name += character;
     }
-    await actionWithButton(button, tr("collaboration.2b2ad5e6ab"), async isCurrent => {
-      const copy = await api(roleCatalogURL, {
-        method: "POST",
-        body: { role: template.role, name: name + suffix, prompt: source.prompt },
-      });
-      if (!isCurrent()) return;
-      catalog[copy.id] = copy;
-      editRole(copy);
-      editorError(tr("collaboration.ee68bb30c7"));
-      dialog.querySelector('[name="name"]').focus();
-    }, editorSaveError);
+    editRole();
+    const form=dialog.querySelector("form");
+    form.elements.role.value=template.role;
+    form.elements.namedItem("name").value=name+suffix;
+    form.elements.prompt.value=source.prompt;
+    form.elements.prompt.focus();
   }
 
   function editRole(t,sourceVersion) {
@@ -2221,6 +2421,7 @@ export function mountCollaboration({
       <label>${tr("collaboration.bf07daf3d4")}<select name="role" ${t ? "disabled" : ""}>${[...roleLabels].map(([key,label]) => option(key,label,t?.role || "custom")).join("")}</select></label>
       <label>${t?.builtin ? tr("collaboration.f7816a356d") : tr("collaboration.519006fe53")}<input name="name" required maxlength="80" value="${escapeHTML(p?.name)}"></label>
       <label>${tr("collaboration.420e5f407c")}<textarea name="prompt" rows="8" required>${escapeHTML(p?.prompt)}</textarea></label>
+      ${trialPicker()}
       <p class="fine">${tr("collaboration.1006b667d0")}</p>`, tr("collaboration.3c652be5cb"));
     dialog.querySelector("form").dataset.profileId = t?.id || "";
   }
@@ -2272,7 +2473,7 @@ export function mountCollaboration({
         const team = settings.teams.find(t => t.id === picker.value);
         additional.disabled = !team;
         additional.checked = !!team?.allow_additional_roles;
-        roster.textContent = team?.members.map(m => teamPreviewName(m.profile) + " × " + (m.count || tr("app.7eb336e42c"))).join("、") || "";
+        roster.textContent = team?.members.map(m => teamPreviewName(m.profile) + (m.assistant_cli ? " · "+m.assistant_cli+" · "+(pooled().filter(d=>d.assistant_cli===m.assistant_cli).map(d=>d.name).join(", ") || tr("ops.missing")) : "") + " × " + (m.count || tr("app.7eb336e42c"))).join("、") || "";
         slot.closest("details").hidden = !!team;
       }
       function filterTemplates(selectedTeam) {
@@ -2343,6 +2544,8 @@ export function mountCollaboration({
       <label class="template-owner-filter"><input type="checkbox" data-create-additional disabled>${tr("collaboration.c627fb312d")}</label>
       <label class="template-owner-filter"><input type="checkbox" data-create-mine>${tr("team.mineInCreate")}</label>
       <div class="fine" data-create-roster></div>
+      <details><summary>${tr("steps.batch")}</summary><label>${tr("steps.batchNames")}<textarea data-batch-lines rows="3"></textarea></label><label>${tr("steps.upload")}<input type="file" data-batch-files multiple accept=".txt,.md,.csv,.json,.tsv,.log"></label><p class="fine">${tr("steps.batchSize")}</p></details>
+      ${limitFields(saved)}
       ${accessField(accessMode)}
       ${coordinatorFields(deviceID, projectID, saved?.thread_id, saved?.model_config?.overall, true)}
       <details><summary>${tr("collaboration.f2aa6dd342")}</summary>
@@ -2465,8 +2668,8 @@ export function mountCollaboration({
   }
 
   function openPlan(run, focusTaskID = "") {
-    const tasks = (run.tasks || []).map(({ id, title, role, profile_id, detail, device_id, project_id, thread_id, dependencies, dependency_mode, execution_mode, model_selection, gate_dependencies, schedule }) =>
-      ({ id, title, role, profile_id, detail, device_id, project_id, thread_id, dependencies: dependencies || [], dependency_mode, execution_mode, model_selection, gate_dependencies: gate_dependencies || [], schedule }));
+    const tasks = (run.tasks || []).map(({ id, title, role, profile_id, detail, criteria, required_fields, required_files, reviewers, child_team, sign_mode, assistant_cli, device_id, project_id, thread_id, dependencies, dependency_mode, execution_mode, model_selection, gate_dependencies, schedule }) =>
+      ({ id, title, role, profile_id, detail, criteria, required_fields, required_files, reviewers, child_team, sign_mode, assistant_cli, device_id, project_id, thread_id, dependencies: dependencies || [], dependency_mode, execution_mode, model_selection, gate_dependencies: gate_dependencies || [], schedule }));
     const completed = new Map(tasks.filter(({ id }) => run.tasks.some((task) => task.id === id && task.status === "completed")).map((task) => [task.id, task]));
     const reviewing = run.status === "failed";
     draft = {
@@ -2538,6 +2741,9 @@ export function mountCollaboration({
           <label>${tr("collaboration.5253040db8")}<input name="title" value="${escapeHTML(task.title)}" required maxlength="100"></label>
           <button type="button" class="icon-button" data-action="remove" aria-label="${tr("app.6135d4159e")}${escapeHTML(task.title || tr("collaboration.5253040db8"))}"${draft.tasks.length - draft.completed.size === 1 || usedByGate ? " disabled" : ""}${usedByGate ? tr("collaboration.bda11976dc") : ""}>×</button>
         </div>
+        <label>${tr("ops.assistant")}<select name="assistant_cli">${assistantOptions(task.assistant_cli)}</select></label>
+        ${stepFields(task,false,!!current().fixed_team?.workflow?.tasks?.some(t=>t.id===task.id))}
+        <label>${tr("review.criteria")}<textarea name="criteria" rows="2" maxlength="1800" ${current().fixed_team?.workflow?.tasks?.some(t=>t.id===task.id)?"readonly":""}>${escapeHTML(task.criteria || "")}</textarea></label>
         <label>${tr("collaboration.1165499475")}<textarea name="detail" required rows="3" maxlength="2400">${escapeHTML(task.detail)}</textarea></label>
         <details class="collaboration-draft-advanced"${expanded.has(task.id) ? " open" : ""}><summary>${tr("collaboration.e25200503d")}</summary>
         <div class="collaboration-fields">
@@ -2875,6 +3081,10 @@ export function mountCollaboration({
         members: readTeamMembers(form),
       } : {id: form.elements.team.value};
       await actionWithButton(button, tr("app.ff509c9ba0"), async current => {
+        if(button?.hasAttribute("data-trial")){
+          const snapshot=await api(teamsURL+"/preview",{method:"POST",body});
+          await startTrial(form,{trial_team:snapshot});return;
+        }
         const editing=form.editingTeam;
         await api(editing ? teamsURL+"/"+encodeURIComponent(editing.id) : teamsURL,{method:editing ? "PATCH" : creating ? "POST" : "PUT",body});
         if (current()) {dialog.close();setFeedback(creating ? tr("collaboration.f5f6b5072d") : tr("collaboration.1d0ad981ce"));}
@@ -2885,6 +3095,9 @@ export function mountCollaboration({
       const id = form.dataset.profileId;
       const body = { github_author: form.dataset.githubAuthor || "", role: form.elements.role.value, name: form.elements.namedItem("name").value, prompt: form.elements.prompt.value, revision: catalog[id]?.revision || 0 };
       await actionWithButton(button,tr("app.ff509c9ba0"),async current => {
+        if(button?.hasAttribute("data-trial")){
+          await startTrial(form,{trial_role:{...body,id:id || body.role,version:1}});return;
+        }
         const t = await api(id ? roleCatalogURL + "/" + id : roleCatalogURL,{method:id ? "PATCH" : "POST",body});
         if (current()) { catalog[t.id] = t; showRoleManager(); editorError(`${tr("collaboration.a3c81477d5")}${t.versions.at(-1).name}」v${t.versions.at(-1).version}。`); }
       },editorSaveError);
@@ -2919,6 +3132,14 @@ export function mountCollaboration({
     }
     if (kind === "create") {
       const body = pendingCreate?.uncertain ? pendingCreate.body : Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
+      if(!pendingCreate?.uncertain){
+        const batch=form.querySelector("[data-batch-lines]").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(name=>({name:name.slice(0,80),text:name}));
+        const files=[...form.querySelector("[data-batch-files]").files];
+        if(batch.length+files.length>100 || files.some(f=>f.size>16000) || files.reduce((a,f)=>a+f.size,0)>96000)return editorError(tr("steps.batchSize"));
+        for(const f of files)batch.push({name:f.name,text:await f.text()});
+        if(batch.length)body.batch=batch;
+      }
+      body.max_minutes=Number(body.max_minutes || 0);body.max_dispatch=Number(body.max_dispatch || 0);
       if (!body.title || !body.goal) return editorError(tr("collaboration.2077eeb762"));
       if (textSize(body.title) > 300 || textSize(body.goal) > 8000) return editorError(tr("collaboration.6a8622ddf5"));
       if (!pendingCreate?.uncertain) {
@@ -3124,6 +3345,22 @@ export function mountCollaboration({
     if (!button || busy) return;
     const run = current();
     const action = button.dataset.action;
+    if(action==="batch-redo" && run){runOperationDialog(run,"redo",button);return;}
+    if(action==="sign-invite" && run){inviteSigners(run,run.tasks.find(t=>t.id===button.dataset.step));return;}
+    if(action==="sign-vote"){
+      const item=signatures[Number(button.dataset.ix)];if(!item)return;
+      const note=window.prompt(tr("steps.note"),"");if(note===null)return;
+      try{await api("/api/signoffs/"+encodeURIComponent(item.run),{method:"POST",body:{task:item.task,version:item.version,accepted:button.dataset.yes==="1",note}});await refresh();}catch(error){toast(error.message);}return;
+    }
+    if(button.hasAttribute("data-trial")){
+      const form=button.closest("form");if(form.reportValidity())await submitEditor(form,button);return;
+    }
+    if(action==="team-settled" && run){
+      if(window.confirm(tr("ops.verifyStopped"))){try{updateRun(await api(runPath(run.id)+"/operations/cli-settled",{method:"POST",body:{revision:run.revision,task:button.dataset.taskId}}));}catch(error){toast(error.message);}}
+      return;
+    }
+    if (["team-redo","team-limits","team-answer","team-compare"].includes(action) && run){runOperationDialog(run,action.slice(5),button);return;}
+    if (action==="record-decision" && run) {editDecision(run,button);return;}
     if (button.dataset.countStep) {
       const input = button.parentElement.querySelector("[data-gate-attempts]");
       const current = input.valueAsNumber || Number(input.min);

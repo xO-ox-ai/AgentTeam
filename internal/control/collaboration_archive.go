@@ -159,11 +159,23 @@ func (s *Server) collaborationArchiveDownload(w http.ResponseWriter, r *http.Req
 				}
 			}
 		}
+		findReview := func(rows []reviewDelivery) {
+			for _, row := range rows {
+				for _, f := range row.Files {
+					if f.Archive == target {
+						name = f.Name
+						return
+					}
+				}
+			}
+		}
+		findReview(view.ReviewHistory)
 		find(view.Deliverables)
 		for _, phase := range view.History {
 			if name != "" {
 				break
 			}
+			findReview(phase.ReviewHistory)
 			find(phase.Deliverables)
 		}
 	}
@@ -172,7 +184,10 @@ func (s *Server) collaborationArchiveDownload(w http.ResponseWriter, r *http.Req
 		fail(w, 404, "产出文件不存在")
 		return
 	}
-	f, err := os.Open(filepath.Join(s.archiveDirectory(session.Group, id), key))
+	s.serveCollaborationArchive(w, r, session.Group, id, key, name)
+}
+func (s *Server) serveCollaborationArchive(w http.ResponseWriter, r *http.Request, group, id, key, name string) {
+	f, err := os.Open(filepath.Join(s.archiveDirectory(group, id), key))
 	if err != nil {
 		fail(w, 404, "归档文件不存在")
 		return

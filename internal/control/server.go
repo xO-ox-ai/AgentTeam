@@ -1,6 +1,12 @@
 package control
 
 import (
+	"agentteam/internal/connect"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+
 	"agentteam/internal/l10n"
 	"context"
 	"crypto/hmac"
@@ -123,6 +129,14 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	helperCert, publicCert, err := connect.Identity(store.secret)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(store.root, "connect-root.pem"), publicCert, 0644)
+	}
+	if err != nil {
+		store.records.db.Close()
+		return nil, fmt.Errorf("connection helper certificate: %w", err)
+	}
 	s := &Server{passwordWorkers: make(chan struct{}, 4), cfg: cfg, store: store, sessions: map[string]browserSession{}, devices: map[string]*runtimeDevice{}, grants: map[string]struct {
 		Registration string
 		Key          noise.PublicKey
@@ -150,9 +164,19 @@ func New(cfg Config) (*Server, error) {
 		s.cancel()
 		return nil, err
 	}
+	for key, reply := range s.store.data.CLIReplies {
+		if reply.State == "running" {
+			reply.State = "unknown"
+			reply.Text = "Service restarted. Check the terminal before retrying / 服务已重启，请核对终端执行状态"
+			s.store.data.CLIReplies[key] = reply
+			s.store.dirty = true
+		}
+	}
 	s.restoreBrowserSessions()
 	s.recoverCollaborations()
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+connect.Path, connect.Handler(helperCert, s, s.lifetime))
+	mux.HandleFunc("GET /api/device-binding", s.authorized(s.bindingOptions))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"status": "ok", "version": Version})
 	})
@@ -182,6 +206,13 @@ func New(cfg Config) (*Server, error) {
 	mux.HandleFunc("POST /api/collaborations/{id}/revise", s.authorized(s.reviseCollaboration))
 	mux.HandleFunc("POST /api/collaborations/{id}/start", s.authorized(s.startCollaboration))
 	mux.HandleFunc("POST /api/collaborations/{id}/gate", s.authorized(s.chooseCollaborationGate))
+	mux.HandleFunc("POST /api/collaborations/{id}/operations/{operation}", s.authorized(s.collaborationOperation))
+	mux.HandleFunc("GET /api/signoffs", s.authorized(s.signInbox))
+	mux.HandleFunc("POST /api/signoffs/{id}", s.authorized(s.signStep))
+	mux.HandleFunc("GET /api/signoffs/{id}/{version}/files/{key}", s.authorized(s.signDownload))
+	mux.HandleFunc("POST /api/collaborations/{id}/decisions", s.authorized(s.recordProjectDecision))
+	mux.HandleFunc("GET /api/devices/{device}/cli", s.authorized(s.terminalCLI))
+	mux.HandleFunc("POST /api/devices/{device}/cli", s.authorized(s.terminalCLI))
 	mux.HandleFunc("POST /api/collaborations/{id}/continue", s.authorized(s.continueCollaboration))
 	mux.HandleFunc("POST /api/collaborations/{id}/action", s.authorized(s.collaborationAction))
 	mux.HandleFunc("POST /api/logout", s.authorized(s.logout))
@@ -280,6 +311,9 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 func (s *Server) originOK(r *http.Request) bool {
+	if origin := connect.Origin(r); origin != "" {
+		return r.Header.Get("Origin") == "" || r.Header.Get("Origin") == origin
+	}
 	return r.Header.Get("Origin") == "" || r.Header.Get("Origin") == s.cfg.PublicURL
 }
 
@@ -379,12 +413,13 @@ func (s *Server) listDevices(w http.ResponseWriter, r *http.Request, session bro
 	for _, d := range devices {
 		rt := s.runtime(d.ID)
 		health := s.deviceHealth(d.ID)
-		out = append(out, map[string]any{"id": d.ID, "kind": d.Kind, "name": d.Name, "projects": d.Projects, "codex_path": d.CodexPath, "codex_install_dir": d.CodexInstallDir, "codex_home": d.CodexHome, "online": rt.online(), "can_control": rt.online(), "collaboration_ready": true, "collaboration_full_access": true, "created_at": d.CreatedAt, "health": health, "environment_info": json.RawMessage(s.environmentInfo(d.ID))})
+		out = append(out, map[string]any{"id": d.ID, "assistant_cli": d.AssistantCLI, "kind": d.Kind, "name": d.Name, "projects": d.Projects, "codex_path": d.CodexPath, "codex_install_dir": d.CodexInstallDir, "codex_home": d.CodexHome, "online": rt.online(), "can_control": rt.online(), "collaboration_ready": true, "collaboration_full_access": true, "created_at": d.CreatedAt, "health": health, "environment_info": json.RawMessage(s.environmentInfo(d.ID))})
 	}
 	writeJSON(w, 200, out)
 }
 func (s *Server) addDevice(w http.ResponseWriter, r *http.Request, session browserSession) {
 	var body struct {
+		AssistantCLI    string    `json:"assistant_cli"`
 		Name            string    `json:"name"`
 		CodexPath       string    `json:"codex_path"`
 		CodexInstallDir string    `json:"codex_install_dir"`
@@ -392,6 +427,10 @@ func (s *Server) addDevice(w http.ResponseWriter, r *http.Request, session brows
 		Projects        []Project `json:"projects"`
 	}
 	if !decode(w, r, &body) {
+		return
+	}
+	if body.AssistantCLI != "" && terminalCLIs[body.AssistantCLI] == "" {
+		fail(w, 400, "Unsupported CLI / 未知的 CLI")
 		return
 	}
 	if len(body.Name) > 100 || len(body.Projects) > 32 {
@@ -420,9 +459,13 @@ func (s *Server) addDevice(w http.ResponseWriter, r *http.Request, session brows
 	token := randomToken()
 	deviceID := uuid()
 	if strings.TrimSpace(body.Name) == "" {
-		body.Name = "Codex PC · " + deviceID[:6]
+		name := "Codex"
+		if body.AssistantCLI != "" {
+			name = terminalCLIs[body.AssistantCLI]
+		}
+		body.Name = name + " PC · " + deviceID[:6]
 	}
-	d := &Device{ID: deviceID, Group: group, CodexAuto: body.CodexPath == "codex", Name: body.Name, TokenHash: hashToken(token), CodexPath: body.CodexPath, CodexInstallDir: body.CodexInstallDir, CodexHome: body.CodexHome, Projects: body.Projects, CreatedAt: time.Now().UTC()}
+	d := &Device{AssistantCLI: body.AssistantCLI, ID: deviceID, Group: group, CodexAuto: body.CodexPath == "codex", Name: body.Name, TokenHash: hashToken(token), CodexPath: body.CodexPath, CodexInstallDir: body.CodexInstallDir, CodexHome: body.CodexHome, Projects: body.Projects, CreatedAt: time.Now().UTC()}
 	s.store.mu.Lock()
 	s.store.data.Devices[d.ID] = d
 	s.store.dirty = true
@@ -437,7 +480,7 @@ func (s *Server) addDevice(w http.ResponseWriter, r *http.Request, session brows
 	}
 	s.publish(group, event{Type: "devices"})
 	s.audit.bindingEvent(group, d.ID, "bind_generated")
-	writeJSON(w, 201, map[string]any{"device_id": d.ID, "device_token": token, "server_url": s.cfg.ExecutorURL, "pairing_ca": s.cfg.PairingCA, "projects": d.Projects, "codex_home": d.CodexHome, "codex_path": d.CodexPath, "codex_install_dir": d.CodexInstallDir, "codex_auto": d.CodexAuto})
+	writeJSON(w, 201, map[string]any{"assistant_cli": d.AssistantCLI, "device_id": d.ID, "device_token": token, "server_url": s.executorOrigin(r), "pairing_ca": s.pairingCA(r), "projects": d.Projects, "codex_home": d.CodexHome, "codex_path": d.CodexPath, "codex_install_dir": d.CodexInstallDir, "codex_auto": d.CodexAuto})
 }
 func (s *Server) removeDevice(w http.ResponseWriter, r *http.Request, session browserSession) {
 	id := r.PathValue("device")
@@ -612,7 +655,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	s.publish(d.Group, event{Type: "devices", DeviceID: d.ID})
 	s.audit.bindingEvent(d.Group, d.ID, "bind_registered")
-	wsURL := strings.Replace(s.cfg.ExecutorURL, "http", "ws", 1) + "/relay/" + d.ID + "?registration=" + url.QueryEscape(reg.ID) + "&ticket=" + url.QueryEscape(reg.Ticket)
+	wsURL := strings.Replace(s.executorOrigin(r), "http", "ws", 1) + "/relay/" + d.ID + "?registration=" + url.QueryEscape(reg.ID) + "&ticket=" + url.QueryEscape(reg.Ticket)
 	writeJSON(w, 200, map[string]string{"environment_id": d.ID, "url": wsURL, "security_profile": noise.Profile, "executor_registration_id": reg.ID})
 }
 func (s *Server) validate(w http.ResponseWriter, r *http.Request) {
@@ -911,4 +954,35 @@ func (s *Server) Close() error {
 		return err
 	}
 	return s.store.Flush()
+}
+
+func (s *Server) executorOrigin(r *http.Request) string {
+	if local := connect.Origin(r); local != "" {
+		return local
+	}
+	return s.cfg.ExecutorURL
+}
+func (s *Server) bindingOptions(w http.ResponseWriter, r *http.Request, _ browserSession) {
+	endpoint := s.executorOrigin(r)
+	u, _ := url.Parse(endpoint)
+	method := "helper"
+	switch {
+	case connect.Origin(r) != "":
+		method = "connected"
+	case u.Scheme == "https":
+		method = "https"
+		if s.pairingCA(r) != "" {
+			method = "ca"
+		}
+	case u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback():
+		method = "loopback"
+	}
+	writeJSON(w, 200, map[string]string{"method": method, "endpoint": endpoint})
+}
+
+func (s *Server) pairingCA(r *http.Request) string {
+	if connect.Origin(r) != "" {
+		return ""
+	}
+	return s.cfg.PairingCA
 }

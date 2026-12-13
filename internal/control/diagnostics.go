@@ -169,6 +169,7 @@ func (s *Server) recoverDevice(w http.ResponseWriter, r *http.Request, session b
 	path := stored.CodexPath
 	home := stored.CodexHome
 	installDir := stored.CodexInstallDir
+	provider := stored.AssistantCLI
 	auto := stored.CodexAuto
 	s.store.mu.Unlock()
 	if err != nil {
@@ -200,7 +201,7 @@ func (s *Server) recoverDevice(w http.ResponseWriter, r *http.Request, session b
 	}
 	s.mu.Unlock()
 	s.publish(session.Group, event{Type: "devices", DeviceID: id})
-	writeJSON(w, 200, map[string]any{"device_id": id, "device_token": token, "server_url": s.cfg.ExecutorURL, "pairing_ca": s.cfg.PairingCA, "codex_home": home, "codex_path": path, "codex_install_dir": installDir, "codex_auto": auto})
+	writeJSON(w, 200, map[string]any{"assistant_cli": provider, "device_id": id, "device_token": token, "server_url": s.executorOrigin(r), "pairing_ca": s.pairingCA(r), "codex_home": home, "codex_path": path, "codex_install_dir": installDir, "codex_auto": auto})
 }
 
 func requestFailure(err error) (string, int) {

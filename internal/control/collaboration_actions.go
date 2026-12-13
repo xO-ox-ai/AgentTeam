@@ -161,7 +161,7 @@ func (s *Server) collaborationAction(w http.ResponseWriter, r *http.Request, ses
 		for i := range copy.Tasks {
 			task := &copy.Tasks[i]
 			switch task.Status {
-			case "queued", "waiting", "blocked":
+			case "queued", "waiting", "blocked", "needs_answer", "awaiting_signature":
 				task.Status, task.Error = "canceled", ""
 			}
 		}
@@ -267,7 +267,9 @@ func (s *Server) prepareCollaborationRetryLocked(run *collaborationRun) error {
 		}
 		archiveCollaborationAttempt(task)
 		attempts := task.Attempts
+		old := *task
 		*task = newCollaborationTasks([]collaborationTaskSpec{task.collaborationTaskSpec})[0]
+		task.BatchIndex, task.Blind, task.JoinChildren = old.BatchIndex, old.Blind, old.JoinChildren
 		task.Attempts = attempts
 		if run.Started && !run.ScheduleStopRequested {
 			if err := armCollaborationSchedules(run.Tasks[i:i+1], time.Now().UTC()); err != nil {
@@ -293,12 +295,17 @@ func (s *Server) reconcileCollaboration(w http.ResponseWriter, r *http.Request, 
 		if task.Status != "unknown" {
 			continue
 		}
+		if task.AssistantCLI != "" {
+			unresolved = true
+			continue
+		}
 		status, result := s.readCollaborationAttempt(ctx, session.Group, task.DeviceID, task.ThreadID, task.RequestID)
 		if status == "unknown" {
 			unresolved = true
 			continue
 		}
 		task.Status, task.Error, task.Result = status, "", trimCollaborationText(result, collaborationResultLimit)
+		s.applyDeliveryStatus(run, task)
 		if status == "failed" {
 			task.Error = "已确认原轮次结束。点击重试继续未完成任务"
 		}

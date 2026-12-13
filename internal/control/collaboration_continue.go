@@ -9,6 +9,7 @@ import (
 )
 
 type collaborationPhase struct {
+	ReviewHistory        []reviewDelivery           `json:"review_history,omitempty"`
 	Goal                 string                     `json:"goal"`
 	CompletedAt          time.Time                  `json:"completed_at"`
 	Tasks                []collaborationTask        `json:"tasks"`
@@ -141,6 +142,10 @@ func (s *Server) continueCollaboration(w http.ResponseWriter, r *http.Request, s
 	copy.DraftRequestID, copy.DraftRequestHash, copy.DraftInstruction, copy.DraftFeedback = "", "", "", ""
 	copy.Started, copy.CancelRequested = false, false
 	copy.ScheduleStopRequested = false
+	copy.Questions = nil
+	copy.WindowStart = time.Now().UTC()
+	copy.DispatchCount = 0
+	copy.BasedOnTeamID, copy.BasedOnTeamName = "", ""
 	copy.Tasks, copy.Gates = []collaborationTask{}, nil
 	if err := s.saveCollaborationLocked(&copy); err != nil {
 		fail(w, 500, "无法保存续作，请重试原请求")

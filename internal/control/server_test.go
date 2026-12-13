@@ -1,6 +1,7 @@
 package control
 
 import (
+	"agentteam/internal/connect"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -326,6 +327,9 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	}
 	b.call("POST", "/api/devices", map[string]any{"codex_home": home, "projects": []Project{{Name: "fixture", Path: project}}}, 201, &device)
 	registrationURL := httpServer.URL
+	if os.Getenv("AGENTTEAM_HELPER_TEST") == "1" {
+		registrationURL = testHelperURL(t, s, httpServer.URL)
+	}
 	legacy := os.Getenv("AGENTTEAM_LEGACY_TEST") == "1"
 	if legacy {
 		target, _ := url.Parse(httpServer.URL)
@@ -349,6 +353,7 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	sharedURL := "ws://" + listener.Addr().String()
 	_ = listener.Close()
 	cmd.Dir = filepath.Dir(exe)
+	installTerminalCLIFixtures(t)
 	cmd.Env = append(os.Environ(), "CODEX_HOME="+home, "TEMP="+tmp, "TMP="+tmp, "RUST_LOG=warn")
 	if legacy {
 		cmd.Env = append(cmd.Env, "CODEX_ACCESS_TOKEN=", "CODEX_API_KEY="+device.Token)
@@ -422,9 +427,20 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	}
 	t.Log("Codex executable resolved automatically from authenticated installation directory without PATH")
 	t.Log("Unmodified executor completed hybrid Noise handshake and JSON-RPC initialization")
+	for _, vendor := range []string{"claude", "gemini", "muse"} {
+		t.Run(vendor, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			const prompt = "verify 你好 & $x"
+			got, err := runTerminalCLI(ctx, s.runtime(device.ID).currentPeer().Call, Device{AssistantCLI: vendor, Projects: device.Projects}, prompt)
+			if err != nil || got != prompt {
+				t.Fatalf("fixture reply %q: %v", got, err)
+			}
+		})
+	}
 	var health deviceHealth
 	b.call("POST", "/api/devices/"+device.ID+"/probe", map[string]any{}, 200, &health)
-	if health.State != "online" || health.LastResponseAt.IsZero() {
+	if health.LastResponseAt.IsZero() || (health.State != "online" && !(health.Stage == "app_server" && health.Code == "SHARED_RUNTIME_UNAVAILABLE")) {
 		t.Fatalf("official encrypted probe failed: %+v", health)
 	}
 	var missing struct {
@@ -1282,5 +1298,78 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	forwardedBytes, err := os.ReadFile(files[0])
 	if err != nil || !bytes.Equal(forwardedBytes, buildBytes) {
 		t.Fatal("forwarded patch content mismatch", err)
+	}
+}
+
+func testHelperURL(t *testing.T, s *Server, endpoint string) string {
+	t.Helper()
+	public, err := os.ReadFile(filepath.Join(s.cfg.DataDir, "connect-root.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := connect.Trust(public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			local, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				remote, err := connect.Dial(ctx, endpoint, cfg)
+				if err != nil {
+					local.Close()
+					return
+				}
+				connect.Forward(local, remote)
+			}()
+		}
+	}()
+	return "http://" + ln.Addr().String()
+}
+
+func TestBindingHelper(t *testing.T) {
+	s, srv := testServerWithoutMaintenance(t)
+	origin := testHelperURL(t, s, srv.URL)
+	b := browser(t, origin, "helper-test-account")
+	var options map[string]string
+	b.call("GET", "/api/device-binding", nil, 200, &options)
+	if options["method"] != "connected" || options["endpoint"] != origin {
+		t.Fatalf("helper method: %v", options)
+	}
+	var reply map[string]any
+	b.call("POST", "/api/devices", map[string]string{"name": "helper-test"}, 201, &reply)
+	if reply["server_url"] != origin || reply["device_token"] == "" {
+		t.Fatal("incorrect helper binding")
+	}
+	b.call("POST", "/api/devices/"+reply["device_id"].(string)+"/recovery", map[string]string{}, 200, &reply)
+	if reply["server_url"] != origin {
+		t.Fatal("incorrect recovery address")
+	}
+}
+
+func TestBindingMethodUsesAdvertisedAddress(t *testing.T) {
+	s := &Server{}
+	for _, tc := range []struct{ url, method string }{
+		{"https://team.example", "https"}, {"http://192.168.1.2:8080", "helper"}, {"http://localhost:8080", "loopback"}, {"http://[::1]:8080", "loopback"},
+	} {
+		s.cfg.ExecutorURL = tc.url
+		req := httptest.NewRequest("GET", "http://inside-container:8080/api/device-binding", nil)
+		req.Header.Set("X-Forwarded-Proto", "https")
+		res := httptest.NewRecorder()
+		s.bindingOptions(res, req, browserSession{})
+		var reply map[string]string
+		if err := json.Unmarshal(res.Body.Bytes(), &reply); err != nil || reply["method"] != tc.method || reply["endpoint"] != tc.url {
+			t.Fatalf("recommendation for %s: %v", tc.url, reply)
+		}
 	}
 }

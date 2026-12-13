@@ -25,12 +25,15 @@ func collaborationInputFiles(run *collaborationRun, task *collaborationTask) []c
 		for _, f := range up.ArtifactFiles {
 			key := up.DeviceID + "/" + up.ThreadID + "/" + f.ID + "/" + f.Archive
 			if !seen[key] {
+				if up.RequiredFiles != "" || task.Blind {
+					f.SourcePath = ""
+				}
 				files = append(files, collaborationInputFile{up.DeviceID, f})
 				seen[key] = true
 			}
 		}
 	}
-	if previous, exact := previousCollaborationWorker(run, task.collaborationTaskSpec); exact && previous != nil && task.ThreadID == "" {
+	if previous, exact := previousCollaborationWorker(run, task.collaborationTaskSpec); !task.Blind && exact && previous != nil && task.ThreadID == "" {
 		add(previous)
 	}
 	for _, id := range task.Dependencies {

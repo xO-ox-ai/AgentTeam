@@ -36,7 +36,7 @@
 **Docker Hub** 提供已构建的 Linux AMD64 镜像。[查看镜像标签](https://hub.docker.com/r/xooooxx/agentteam/tags)
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.3
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.4
 ```
 
 **Docker Compose** 会从源码构建镜像，并将工作区保存在命名卷中。
@@ -49,12 +49,12 @@ docker compose up -d --build
 
 打开 `http://127.0.0.1:8080`，输入用户名与至少 12 个字符的密码，点击“创建账号”。
 
-**Docker 离线部署**适合不能直接拉取镜像的内网服务器。下载 Linux AMD64 镜像和校验文件，在下载目录运行以下命令。[镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.3)
+**Docker 离线部署**适合不能直接拉取镜像的内网服务器。下载 Linux AMD64 镜像和校验文件，在下载目录运行以下命令。[镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.4)
 
 ```sh
-sha256sum -c agentteam-0.2.3-linux-amd64.tar.sha256
-docker load -i agentteam-0.2.3-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.3
+sha256sum -c agentteam-0.2.4-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.4-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.4
 ```
 
 **源码运行**需要 Go 1.26 或更新版本。在项目目录运行 `go run ./cmd/agentteam`，或用 `go build -trimpath -o agentteam ./cmd/agentteam` 编译独立程序。网页资源已随程序内置。
@@ -84,12 +84,12 @@ AGENTTEAM_DATABASE_DSN=postgres://agentteam:YOUR_PASSWORD@db.example.com:5432/ag
 | 你的部署环境 | Docker 参数怎么填 |
 | --- | --- |
 | 已有 HTTPS 域名，设备已经信任它的证书 | 保持默认 `AGENTTEAM_BUILTIN_HTTPS=false`。填写 `AGENTTEAM_ENDPOINT=https://team.example.com`，用原有反向代理将全部路径、WebSocket 和流式响应转发到 8080 端口。 |
-| 只有内网 IP，没有受信任的 HTTPS 地址 | 打开 `AGENTTEAM_BUILTIN_HTTPS=true`，填写 `AGENTTEAM_HTTPS_HOST=192.168.1.10`，将示例 IP 换成 Docker 服务器的内网 IP，并映射 8443 端口。 |
+| 只有内网 IP，希望用 HTTPS 直接绑定 | 打开 `AGENTTEAM_BUILTIN_HTTPS=true`，填写 `AGENTTEAM_HTTPS_HOST=192.168.1.10`，将示例 IP 换成 Docker 服务器的内网 IP，并映射 8443 端口。 |
 
 1. **启动容器。** 使用 Compose 时，将上表中的参数填入项目的 `.env`，执行 `docker compose up -d --build`。只有内网 IP 时也可以复制下面的 Docker Run 命令。
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.3
+docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.4
 ```
 
 2. **打开管理网页。** 已有受信任域名时，直接打开域名。使用内建 HTTPS 时，在 Docker 服务器执行下面的命令，把打印出的命令复制到打开网页的电脑上，用 PowerShell 执行。Mac 或 Linux 将末尾的 `windows` 换成 `macos` 或 `linux`。命令会将本次部署的根证书加入浏览器电脑的用户或系统信任库。随后打开 `https://192.168.1.10:8443`。使用 Compose 时改用 `docker compose exec -T agentteam agentteam-entrypoint browser-trust windows`。如果单位管理的浏览器使用单独的信任库，可用 `docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt` 导出公开根证书并导入浏览器。
@@ -110,13 +110,28 @@ AGENTTEAM_ENDPOINT=http://192.168.1.10:8080
 AGENTTEAM_EXECUTOR_ORIGIN=http://127.0.0.1:8080
 ```
 
-**接入 Codex。** 网页使用内网地址，绑定命令和中继使用执行器地址。Codex 和服务装在同一台机器时，上面的回环地址可以直接使用。Codex 在另一台电脑时，官方执行器要求非回环地址使用 HTTPS。如果平时已用 SSH 登录服务器，可以在运行 Codex 的电脑上执行下面的命令并保持连接，再在这台电脑运行网页给出的绑定命令。手机浏览器仍可直接访问内网 IP。
+#### 只有 HTTP 时，怎样接入 Codex？
+
+先看 **Codex 装在哪台电脑**。打开网页的手机或电脑可以是另一台设备。
+
+| 使用场景 | 操作 |
+| --- | --- |
+| Codex 和 Docker 在同一台电脑 | 在这台电脑打开 `http://127.0.0.1:8080`，选择「接入新终端」，复制并运行绑定命令。网页使用内网 IP 时，把执行器地址设为这个回环地址即可。 |
+| Codex 在另一台电脑，只有内网 HTTP 地址 | 使用下方的本机连接助手。它复用网页端口，并为这次部署单独验证证书。 |
+| Codex 电脑可以通过 SSH 登录 Docker 主机 | 设置 `AGENTTEAM_EXECUTOR_ORIGIN=http://127.0.0.1:8080`。在 Codex 电脑运行 `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8080:127.0.0.1:8080 user@192.168.1.10`，替换登录账号和主机地址，核对主机指纹并保持 SSH 运行，再在这台电脑执行绑定命令。 |
+| 有多台电脑，希望都用命令直接绑定 | 打开 `AGENTTEAM_BUILTIN_HTTPS`，按上方步骤信任部署证书。 |
+| 已有 HTTPS 域名，反代到容器时用 HTTP | 将执行器地址设为 Codex 电脑能够访问且信任的 HTTPS 地址。反代同时转发 WebSocket 升级请求即可。 |
+
+**使用本机连接助手。** 请使用 AgentTeam 0.2.4 或更新版本的镜像，并把 HTTP 端口映射到局域网。Compose 可设置 `AGENTTEAM_BIND_IP=0.0.0.0`。在 Docker 主机上导出助手与本部署的公钥证书。下例适用于 Windows x64，容器名为 `agentteam`。Compose 用户也可以逐条使用 `docker compose cp agentteam:/… .`。
 
 ```sh
-ssh -N -L 127.0.0.1:8080:127.0.0.1:8080 user@192.168.1.10
+docker cp agentteam:/opt/connect/connect-windows-amd64.exe .
+docker cp agentteam:/data/connect-root.pem .
 ```
 
-已有受信任的 HTTPS 反向代理时，将 `AGENTTEAM_EXECUTOR_ORIGIN` 设为其 HTTPS 地址，远端 Codex 即可直接绑定。独立程序支持 `-executor-origin` 参数。省略时执行器沿用网页地址。
+通过可信渠道（例如 U 盘）将两个文件一起复制到 **运行 Codex 的电脑**。运行助手，输入 Docker 地址（例如 `http://192.168.1.10:8080`），打开助手显示的本机网页，登录后选择「接入新终端」，并在这台电脑执行生成的命令。使用期间保持助手运行。修复连接也从同一本机网页操作。重启助手时使用原来的本机端口。端口被占用时，可以用 `-port` 指定空闲端口，再通过新的本机地址重新生成绑定命令。
+
+绑定页面可选择 Windows、macOS 或 Linux 的 x64 和 ARM64 版本。macOS 和 Linux 请先给文件执行权限，例如依次运行 `chmod +x connect-darwin-arm64` 和 `./connect-darwin-arm64`。助手在每次连接时验证服务端证书，网页和执行器通信都经过 TLS 加密。证书只需放在助手旁边。备份部署数据卷即可保留原来的服务身份。
 
 注册默认向能访问此服务的人开放。可通过内网或反向代理限定访问范围。备份时停服并备份整个数据卷，包括里面的密钥。一个数据卷供一个服务实例使用。
 

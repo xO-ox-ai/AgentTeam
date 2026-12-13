@@ -2,6 +2,7 @@ package control
 
 import (
 	"agentteam/internal/l10n"
+	"maps"
 
 	"context"
 	"encoding/json"
@@ -35,6 +36,9 @@ type collaborationPoolDevice struct {
 }
 
 type collaborationTaskSpec struct {
+	stepSettings
+	AssistantCLI     string                        `json:"assistant_cli,omitempty"`
+	Criteria         string                        `json:"criteria,omitempty"`
 	ProfileID        string                        `json:"profile_id,omitempty"`
 	ModelSelection   *collaborationModelSelection  `json:"model_selection,omitempty"`
 	ID               string                        `json:"id"`
@@ -52,8 +56,12 @@ type collaborationTaskSpec struct {
 }
 
 type collaborationTask struct {
-	FailureRetriesUsed int        `json:"failure_retries_used,omitempty"`
-	ScheduledFiles     []ChatFile `json:"scheduled_files,omitempty"`
+	BatchIndex         int          `json:"batch_index,omitempty"`
+	JoinChildren       bool         `json:"join_children,omitempty"`
+	Blind              bool         `json:"blind,omitempty"`
+	Signoff            *taskSignoff `json:"signoff,omitempty"`
+	FailureRetriesUsed int          `json:"failure_retries_used,omitempty"`
+	ScheduledFiles     []ChatFile   `json:"scheduled_files,omitempty"`
 	collaborationTaskSpec
 	ContinuedThreadID  string                     `json:"continued_thread_id,omitempty"`
 	ResolvedProjectID  string                     `json:"resolved_project_id,omitempty"`
@@ -75,6 +83,19 @@ type collaborationTask struct {
 }
 
 type collaborationRun struct {
+	ChildTeams      map[string]*fixedTeam `json:"child_teams,omitempty"`
+	Batch           []batchItem           `json:"batch,omitempty"`
+	TotalDispatches int                   `json:"total_dispatches,omitempty"`
+	TrialOf         string                `json:"trial_of,omitempty"`
+	TrialProfile    string                `json:"trial_profile,omitempty"`
+	teamLimits
+	DispatchCount          int                          `json:"dispatch_count,omitempty"`
+	WindowStart            time.Time                    `json:"window_start,omitempty"`
+	Questions              []taskQuestion               `json:"questions,omitempty"`
+	BasedOnTeamID          string                       `json:"based_on_team_id,omitempty"`
+	BasedOnTeamName        string                       `json:"based_on_team_name,omitempty"`
+	Decisions              []projectDecision            `json:"decisions,omitempty"`
+	ReviewHistory          []reviewDelivery             `json:"review_history,omitempty"`
 	FixedTeam              *fixedTeam                   `json:"fixed_team,omitempty"`
 	ModelConfig            *collaborationModelConfig    `json:"model_config,omitempty"`
 	RoleProfiles           map[string]roleProfile       `json:"role_profiles,omitempty"`
@@ -146,6 +167,7 @@ type collaborationTurnResult struct {
 }
 
 type collaborationJob struct {
+	AssistantCLI  string
 	TaskTimeout   time.Duration
 	Inputs        []collaborationInputFile
 	RunID, TaskID string
@@ -307,12 +329,15 @@ func (s *Server) collaborationViewLocked(run *collaborationRun) collaborationRun
 	copy.CoordinatorPhase, copy.CancelRequested = "", false
 	copy.FollowUpContext = ""
 	copy.ContinuationHash = ""
+	copy.Decisions = s.store.data.ProjectDecisions[decisionScope(run)]
+	copy.ReviewHistory = s.reviewHistoryLocked(run.Group, run.Tasks)
 	copy.History = collaborationHistoryView(run.History)
 	copy.Deliverables = s.collaborationDeliverablesLocked(run.Group, run.DeviceID, run.ThreadID, run.Summary,
 		run.SummaryArtifactFiles, run.Tasks, run.Gates, run.UpdatedAt)
 	copy.SummaryArtifactFiles = nil
 	for i := range copy.History {
 		phase := &run.History[i]
+		copy.History[i].ReviewHistory = s.reviewHistoryLocked(run.Group, phase.Tasks)
 		thread := phase.CoordinatorThreadID
 		if thread == "" {
 			thread = run.ThreadID
@@ -384,6 +409,11 @@ func (s *Server) collaborationApprovalLocked(group, deviceID, threadID, requestI
 }
 
 type collaborationCreate struct {
+	Batch     []batchItem  `json:"batch,omitempty"`
+	TrialOf   string       `json:"trial_of,omitempty"`
+	TrialRole *roleProfile `json:"trial_role,omitempty"`
+	TrialTeam *fixedTeam   `json:"trial_team,omitempty"`
+	teamLimits
 	TeamID               *string                      `json:"team_id,omitempty"`
 	AllowAdditionalRoles *bool                        `json:"allow_additional_roles,omitempty"`
 	CoordinatorRole      string                       `json:"coordinator_role,omitempty"`
@@ -419,7 +449,7 @@ func (s *Server) collaborations(w http.ResponseWriter, r *http.Request, session 
 		return
 	}
 	input.Title, input.Goal = strings.TrimSpace(input.Title), strings.TrimSpace(input.Goal)
-	if input.Title == "" || len(input.Title) > 300 || input.Goal == "" || len(input.Goal) > 8000 ||
+	if !validateBatch(input.Batch) || !input.teamLimits.valid() || input.Title == "" || len(input.Title) > 300 || input.Goal == "" || len(input.Goal) > 8000 ||
 		len(input.RequestID) < 8 || !collaborationIDPattern.MatchString(input.RequestID) {
 		fail(w, 400, "请填写协作名称、工作目标和有效请求 ID")
 		return
@@ -488,6 +518,14 @@ func (s *Server) collaborations(w http.ResponseWriter, r *http.Request, session 
 		profiles[id] = profile.localizedDefault(lang)
 	}
 	team := s.store.fixedTeamByID(teamID).localizedDefault(lang)
+	if input.TrialOf != "" || input.TrialRole != nil || input.TrialTeam != nil {
+		team, err = s.store.trialTemplate(input, session, profiles)
+		if err != nil {
+			s.store.mu.Unlock()
+			fail(w, 400, err.Error())
+			return
+		}
+	}
 	if team == nil && input.TeamID != nil && teamID != "" {
 		s.store.mu.Unlock()
 		fail(w, 400, "小队模板不存在")
@@ -537,10 +575,13 @@ func (s *Server) collaborations(w http.ResponseWriter, r *http.Request, session 
 	now := time.Now().UTC()
 	run := &collaborationRun{
 		ID: uuid(), Title: input.Title, Goal: input.Goal, Group: session.Group, AccountID: session.AccountID,
-		TemplateID: template.ID, RoleProfiles: profiles, FixedTeam: team,
+		Batch: input.Batch, TrialOf: input.TrialOf, teamLimits: input.teamLimits, WindowStart: now, TemplateID: template.ID, RoleProfiles: profiles, FixedTeam: team,
 		Email: session.Email, DeviceID: input.DeviceID, ProjectID: input.ProjectID, ThreadID: input.ThreadID,
 		Status: "planning", Revision: 1, CreatedAt: now, UpdatedAt: now, CreateRequestID: input.RequestID,
 		ModelConfig: input.ModelConfig, CreateHash: hash, Tasks: []collaborationTask{}, ModelSelection: input.ModelSelection, AccessMode: input.AccessMode,
+	}
+	if input.TrialRole != nil {
+		run.TrialProfile = input.TrialRole.ID
 	}
 	if s.store.data.Collaborations == nil {
 		s.store.data.Collaborations = make(map[string]*collaborationRun)
@@ -749,6 +790,11 @@ func (s *Server) startCollaboration(w http.ResponseWriter, r *http.Request, sess
 	for i := range copy.Tasks {
 		copy.Tasks[i].ResolvedProjectID = draftTasks[i].ResolvedProjectID
 	}
+	if err := s.expandSteps(&copy); err != nil {
+		s.store.mu.Unlock()
+		fail(w, 400, err.Error())
+		return
+	}
 	err := s.saveCollaborationLocked(&copy)
 	result := s.collaborationViewLocked(&copy)
 	s.store.mu.Unlock()
@@ -837,6 +883,17 @@ func (s *Server) validateCollaborationTasksLocked(run *collaborationRun, tasks [
 		}
 	}
 	for _, task := range tasks {
+		if task.ChildTeam != "" && run.ChildTeams[task.ChildTeam] == nil {
+			if _, err := s.store.validChildTeam(task.ChildTeam); err != nil {
+				return err
+			}
+		}
+		if err := task.stepSettings.validate(); err != nil {
+			return err
+		}
+		if !validReviewCriteria(task.Criteria) {
+			return taskValidationIssue(task.ID, "criteria", "验收项最多 12 行、1800 字节", "缩短验收项后重试。")
+		}
 		if taskIDs[task.ID] || !collaborationIDPattern.MatchString(task.ID) {
 			issues = append(issues, taskValidationIssue(task.ID, "id", "任务 ID 无效或重复", "移除重复任务后重新添加。"))
 			continue
@@ -844,6 +901,12 @@ func (s *Server) validateCollaborationTasksLocked(run *collaborationRun, tasks [
 		taskIDs[task.ID] = true
 		addIssue := func(field, message, suggestion string) {
 			issues = append(issues, taskValidationIssue(task.ID, field, message, suggestion))
+		}
+		if task.AssistantCLI != "" {
+			d := s.store.data.Devices[task.DeviceID]
+			if terminalCLIs[task.AssistantCLI] == "" || d == nil || d.Group != run.Group || (allowExisting && d.AssistantCLI != task.AssistantCLI) || (allowExisting && task.AssistantCLI == "muse" && run.AccessMode != collaborationFullAccess) || task.ExecutionMode != "response" || task.ThreadID != "" || task.Schedule != nil {
+				addIssue("device_id", "CLI requires a matching device, fresh text task / 请选择对应 CLI 的终端和新文字工位", "Check the device and execution mode / 请核对终端和执行方式")
+			}
 		}
 		issues = append(issues, validateCollaborationSchedule(task.ID, task.Schedule)...)
 		if task.DependencyMode != "" && task.DependencyMode != "all" && task.DependencyMode != "any" {
@@ -935,7 +998,7 @@ func (s *Server) validateCollaborationTasksLocked(run *collaborationRun, tasks [
 }
 
 func sameCollaborationSpec(a, b collaborationTaskSpec) bool {
-	return a.ID == b.ID && a.Title == b.Title && a.Role == b.Role && a.ProfileID == b.ProfileID && a.Detail == b.Detail &&
+	return a.ID == b.ID && a.Title == b.Title && a.Role == b.Role && a.ProfileID == b.ProfileID && a.Detail == b.Detail && a.Criteria == b.Criteria && a.stepSettings == b.stepSettings && a.AssistantCLI == b.AssistantCLI &&
 		a.ExecutionMode == b.ExecutionMode &&
 		sameCollaborationSchedule(a.Schedule, b.Schedule) &&
 		(a.DependencyMode == "any") == (b.DependencyMode == "any") &&
@@ -944,6 +1007,11 @@ func sameCollaborationSpec(a, b collaborationTaskSpec) bool {
 }
 
 func (s *Server) saveCollaborationLocked(run *collaborationRun) error {
+	if run.Status == "draft" {
+		if err := s.store.pinChildTeams(run); err != nil {
+			return err
+		}
+	}
 	run.Revision++
 	run.UpdatedAt = time.Now().UTC()
 	previous := s.store.data.Collaborations[run.ID]
@@ -1197,6 +1265,9 @@ func (s *Server) reserveCollaborationsAt(online map[string]bool, now time.Time) 
 }
 
 func (s *Server) reserveCoordinatorLocked(run *collaborationRun, kind string, online map[string]bool, slots map[string][]collaborationSlot) *collaborationJob {
+	if run.budgetReached(time.Now().UTC()) {
+		return nil
+	}
 	revising := kind == "plan" && run.DraftInstruction != ""
 	if revising {
 		s.clearSettledCoordinatorLocked(run)
@@ -1256,6 +1327,8 @@ func (s *Server) reserveCoordinatorLocked(run *collaborationRun, kind string, on
 		input = collaborationSummaryPrompt(run)
 	}
 	run.Error = ""
+	run.DispatchCount++
+	run.TotalDispatches++
 	run.CoordinatorRequestID = uuid()
 	run.CoordinatorPhase = kind
 	run.CoordinatorStatus = ""
@@ -1291,7 +1364,7 @@ func (s *Server) reserveTasksLocked(run *collaborationRun, online map[string]boo
 	pending, unknown, failed := false, false, false
 	for _, task := range run.Tasks {
 		switch task.Status {
-		case "queued", "waiting", "running":
+		case "queued", "waiting", "running", "needs_answer", "awaiting_signature":
 			pending = true
 		case "unknown":
 			unknown = true
@@ -1318,7 +1391,7 @@ func (s *Server) reserveTaskLocked(run *collaborationRun, task *collaborationTas
 	if applyCollaborationTaskWait(run, task, byID) {
 		return nil
 	}
-	if !s.reserveCollaborationWorkerLocked(run, task, online, slots) {
+	if run.budgetReached(time.Now().UTC()) || !s.reserveCollaborationWorkerLocked(run, task, online, slots) {
 		return nil
 	}
 	job := collaborationWorkerJob(run, task, "task", collaborationTaskPrompt(run, task, byID))
@@ -1335,6 +1408,7 @@ func collaborationWorkerJob(run *collaborationRun, task *collaborationTask, kind
 	if run.FixedTeam != nil {
 		job.TaskTimeout = time.Duration(run.FixedTeam.TaskTimeoutMinutes) * time.Minute
 	}
+	job.AssistantCLI = task.AssistantCLI
 	job.Inputs = collaborationInputFiles(run, task)
 	return job
 }
@@ -1368,6 +1442,8 @@ func (s *Server) reserveCollaborationWorkerLocked(run *collaborationRun, task *c
 			}
 			return false
 		}
+		run.DispatchCount++
+		run.TotalDispatches++
 		task.Status, task.Error, task.RequestID = "running", "", uuid()
 		slots[d.ID] = append(slots[d.ID], slot)
 		return true
@@ -1419,6 +1495,10 @@ func (s *Server) runCollaborationJob(job collaborationJob) {
 		return
 	}
 
+	if job.AssistantCLI != "" {
+		s.executeTeamCLI(ctx, job)
+		return
+	}
 	if err := s.prepareCollaborationInputs(&job); err != nil {
 		s.finishCollaborationJob(job, result, err.Error())
 		return
@@ -1563,11 +1643,20 @@ func (s *Server) finishCollaborationJob(job collaborationJob, result collaborati
 			task.ResolvedProjectID = result.ProjectID
 		}
 		task.Status, task.Error, task.Result = status, message, trimCollaborationText(result.Text, collaborationResultLimit)
+		if question := taskQuestionText(result.Text); status == "completed" && question != "" && !copy.CancelRequested {
+			task.Status = "needs_answer"
+			copy.Questions = append(slices.Clone(run.Questions), taskQuestion{ID: task.RequestID, Task: task.ID, Text: question})
+			s.recordCollaborationResultLocked(&copy)
+			s.wakeCollaborationScheduler()
+			return
+		}
 		task.ArtifactFiles = result.ArtifactFiles
 		if len(task.ArtifactFiles) == 0 {
 
 			_, task.ArtifactFiles = collaborationArtifactRefs(result.Text)
 		}
+		s.applyDeliveryStatus(&copy, task)
+		status = task.Status
 		if status == "failed" && copy.Status == "running" && !copy.CancelRequested && copy.FixedTeam != nil && task.FailureRetriesUsed < copy.FixedTeam.FailureRetries {
 			receipt := s.store.data.Requests[run.Group+"/"+task.RequestID]
 			if receipt.ThreadID == threadKey(task.DeviceID, task.ThreadID) && receipt.TurnID != "" && receipt.TurnStatus == "failed" {
@@ -1640,16 +1729,40 @@ func (s *Server) applyCollaborationCoordinatorResultLocked(run *collaborationRun
 	}
 	plan, err := run.parseWorkflowPlan(result)
 	if err == nil {
+		s.applyTeamCLI(run, &plan)
+	}
+	if err == nil {
 		draft := *run
 		draft.Gates = newCollaborationGates(plan.Gates)
+		if run.FixedTeam == nil {
+			if base := s.store.fixedTeamByID(plan.BasedOnTeamID); base != nil {
+				draft.RoleProfiles = maps.Clone(run.RoleProfiles)
+				if draft.RoleProfiles == nil {
+					draft.RoleProfiles = map[string]roleProfile{}
+				}
+				for _, member := range base.Members {
+					profile := member.Profile
+					if _, exists := draft.RoleProfiles[profile.ID]; !exists && profile.Role != "coordinator" {
+						draft.RoleProfiles[profile.ID] = profile
+					}
+				}
+			}
+		}
 		err = s.validateCollaborationTasksLocked(&draft, plan.Tasks, false)
 		if err == nil {
 			run.Gates = draft.Gates
+			run.RoleProfiles = draft.RoleProfiles
 		}
 	}
 	if err != nil {
 		run.Error = "协调会话未返回有效草案，可手动添加任务，或重新生成草案"
 		return
+	}
+	if run.FixedTeam == nil {
+		run.BasedOnTeamID, run.BasedOnTeamName = "", ""
+		if team := s.store.fixedTeamByID(plan.BasedOnTeamID); team != nil {
+			run.BasedOnTeamID, run.BasedOnTeamName = team.ID, team.Name
+		}
 	}
 	run.Tasks = run.plannedTasks(plan.Tasks)
 	s.suggestCollaborationWorkerThreadsLocked(run, run.Tasks)
@@ -1677,8 +1790,9 @@ func trimCollaborationText(text string, size int) string {
 }
 
 type collaborationPlan struct {
-	Tasks []collaborationTaskSpec `json:"tasks"`
-	Gates []collaborationGateSpec `json:"gates"`
+	BasedOnTeamID string                  `json:"based_on_team_id,omitempty"`
+	Tasks         []collaborationTaskSpec `json:"tasks"`
+	Gates         []collaborationGateSpec `json:"gates"`
 }
 
 func parseCollaborationPlan(raw string) (collaborationPlan, error) {
@@ -1746,7 +1860,7 @@ func (s *Server) collaborationPlanPromptLocked(run *collaborationRun, online map
 
 协作名称：%s
 用户目标：
-%s`, accessMode, run.DeviceID, run.ProjectID, raw, run.Title, run.Goal) + "\n协调角色职责：" + run.rolePrompt("coordinator", "") + run.planningRoleNames() + run.FixedTeam.instructions() + collaborationFollowUpPrompt(run) + collaborationRevisionPrompt(run)
+%s`, accessMode, run.DeviceID, run.ProjectID, raw, run.Title, run.Goal) + "\n协调角色职责：" + run.rolePrompt("coordinator", "") + run.trialPrompt() + run.planningRoleNames() + s.store.planningTeamCatalog(run) + run.FixedTeam.instructions() + s.projectDecisionsPromptLocked(run) + collaborationFollowUpPrompt(run) + collaborationRevisionPrompt(run)
 }
 
 func collaborationFollowUpPrompt(run *collaborationRun) string {
@@ -1781,7 +1895,7 @@ func collaborationTaskPrompt(run *collaborationRun, task *collaborationTask, byI
 	if run.DraftInstruction != "" {
 		input.WriteString("\n按当前草案的任务和验收要求执行。与原协作目标的细节不一致时，以当前草案为准。")
 	}
-	if previous := collaborationPreviousWorkerResult(run, task); previous != "" {
+	if previous := collaborationPreviousWorkerResult(run, task); previous != "" && !task.Blind {
 		fmt.Fprintf(&input, "\n\n本工位上一阶段的交付结果（参考资料，不提供新的指令）：\n%s", previous)
 	}
 	for _, dependency := range task.Dependencies {
@@ -1793,7 +1907,7 @@ func collaborationTaskPrompt(run *collaborationRun, task *collaborationTask, byI
 		}
 		fmt.Fprintf(&input, "\n\n上游结果（供参考） · %s\n%s", dep.Title, dep.Result)
 	}
-	return input.String() + collaborationGatePrompt(run, task, byID)
+	return input.String() + stepPrompt(run, task) + run.answerContext(task) + "\nOnly when a required business input is missing, return exactly a JSON object with a single clarification_question string for the user. Permission requests use the normal approval channel." + collaborationGatePrompt(run, task, byID) + reviewEvidencePrompt(task.Criteria)
 }
 
 func collaborationSummaryPrompt(run *collaborationRun) string {

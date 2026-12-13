@@ -24,7 +24,7 @@ export function teamDocument(team) {
   if (team.workflow) {
     result.workflow = {tasks:team.workflow.tasks.map(t => {
       const {id,title,role,profile_id,execution_mode,dependencies,dependency_mode,gate_dependencies}=t;
-      return {id,title,role,profile_id,execution_mode,dependencies:dependencies || [],dependency_mode,gate_dependencies};
+      return {required_files:t.required_files,required_fields:t.required_fields,reviewers:t.reviewers,child_team:t.child_team,sign_mode:t.sign_mode,criteria:t.criteria || undefined,id,title,role,profile_id,execution_mode,dependencies:dependencies || [],dependency_mode,gate_dependencies};
     }),gates:team.workflow.gates || []};
   }
   return result;
@@ -48,13 +48,13 @@ export function teamFromRun(run, catalogs) {
     const model = task.model_selection;
     const selection = model && {model:model.model,effort:model.effort,instanceId:model.instanceId};
     const mode = task.execution_mode || "";
-    const key = JSON.stringify([id,version,role,name,prompt,mode,selection]);
+    const key = JSON.stringify([id,version,role,name,prompt,mode,selection,task.assistant_cli || ""]);
     let member = groups.get(key);
     if (!member) {
       let profileID = id;
       while (used.has(profileID)) profileID = "team-role-"+(++serial);
       used.add(profileID);
-      member = {profile:{id:profileID,version,role,name,prompt},execution_mode:mode,model_selection:selection,count:0};
+      member = {assistant_cli:task.assistant_cli || undefined,profile:{id:profileID,version,role,name,prompt},execution_mode:mode,model_selection:selection,count:0};
       groups.set(key,member);
     }
     member.count++;
@@ -63,7 +63,7 @@ export function teamFromRun(run, catalogs) {
   memberFor({id:"",role:"coordinator",model_selection:run.model_selection});
   const tasks = run.tasks.map((task,i)=>{
     const {profile} = memberFor(task);
-    return {id:taskIDs.get(task.id),title:profile.name+" · "+(i+1),role:profile.role,profile_id:profile.id,
+    return {required_files:task.required_files,required_fields:task.required_fields,reviewers:task.reviewers,child_team:task.child_team,sign_mode:task.sign_mode,criteria:task.criteria || undefined,id:taskIDs.get(task.id),title:profile.name+" · "+(i+1),role:profile.role,profile_id:profile.id,
       execution_mode:task.execution_mode,dependency_mode:task.dependency_mode,
       dependencies:(task.dependencies || []).map(id=>taskIDs.get(id)),
       gate_dependencies:(task.gate_dependencies || []).map(d=>({gate_id:gateIDs.get(d.gate_id),outcome:d.outcome}))};

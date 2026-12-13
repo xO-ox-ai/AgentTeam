@@ -399,6 +399,10 @@ func (s *Server) roleTemplateCatalog(w http.ResponseWriter, r *http.Request, ses
 			fail(w, 400, "请填写角色名称和提示词，名称最多 240 字节，提示词最多 16000 字节")
 			return
 		}
+		if found, ok := s.store.duplicateRole(id, t.Role, name, prompt); ok {
+			duplicateTemplate(w, r, "role", found.ID, found.localizedDefault(l10n.Language(r)).Name, found.Version)
+			return
+		}
 		author := session.Email
 		if author == "" {
 			author = session.AccountID

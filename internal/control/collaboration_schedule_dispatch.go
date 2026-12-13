@@ -72,6 +72,9 @@ func (s *Server) reserveCollaborationSchedulesLocked(run *collaborationRun, onli
 		if !collaborationScheduleReady(*task, now) {
 			continue
 		}
+		if run.budgetReached(now) {
+			continue
+		}
 		if !groupAvailable {
 			task.ScheduleStatus, task.ScheduleError = "queued", "等待账号的协作并发空位"
 			continue
@@ -113,7 +116,7 @@ func collaborationScheduledPrompt(run *collaborationRun, task *collaborationTask
 	if task.ExecutionMode == collaborationModeResponse && len(collaborationInputFiles(run, task)) == 0 {
 		input += "\n本项任务只需在会话中交付文字。请直接回复结果，不读写项目文件、不运行命令、不调用工具。"
 	}
-	return input
+	return input + reviewEvidencePrompt(task.Criteria)
 }
 
 func (s *Server) reconcileCollaborationSchedules(ctx context.Context, run *collaborationRun) {

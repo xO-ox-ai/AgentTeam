@@ -351,6 +351,53 @@ async function refresh({body=true}={}) {
     }
   }
 }
+const cliLabels={claude:"Claude Code",gemini:"Gemini CLI",muse:"Muse Code"};
+
+function openTerminalCLI(device) {
+  const dialog=document.createElement("dialog");
+  const form=document.createElement("form");
+  const transcript=node("section","");
+  const status=node("p","fine");
+  const input=document.createElement("textarea");
+  input.maxLength=8000;input.required=true;input.rows=4;
+  input.setAttribute("aria-label",tr("cli.send"));
+  const submit=node("button","primary",tr("cli.send"));
+  submit.type="submit";
+  const close=button(tr("cli.close"),"secondary",()=>dialog.close());
+  close.type="button";
+  form.append(node("h2","",cliLabels[device.assistant_cli]+" · "+device.name),transcript,input,status,submit,close);
+  dialog.append(form);document.body.append(dialog);dialog.showModal();
+  const endpoint="/api/devices/"+encodeURIComponent(device.id)+"/cli";
+  let pending=null,timer=null;
+  async function read(){
+    clearTimeout(timer);
+    try {
+      const rows=await api(endpoint);
+      if(!dialog.open)return;
+      transcript.replaceChildren();
+      for(const row of (rows||[]).slice().reverse()){
+        transcript.append(node("strong","",row.prompt),node("p","collaboration-goal",row.text || tr("cli."+row.state)));
+      }
+      if((rows||[]).some(r=>r.state==="running")) timer=setTimeout(read,1500);
+    }catch(error){if(dialog.open)status.textContent=error.message;}
+  }
+  dialog.addEventListener("close",()=>{clearTimeout(timer);dialog.remove();},{once:true});
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    const prompt=input.value.trim();
+    if(!prompt || submit.disabled)return;
+    if(!pending || pending.prompt!==prompt) {
+      const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
+      pending={id,prompt};
+    }
+    submit.disabled=true;
+    try{await api(endpoint,{method:"POST",body:pending});input.value="";pending=null;status.textContent="";await read();}
+    catch(error){status.textContent=error.message;await read();}
+    finally{submit.disabled=false;}
+  };
+  void read();
+}
+
 function renderDevices() {
   const list = $("device-list");
   list.replaceChildren();
@@ -388,6 +435,7 @@ function renderDevices() {
       node("p", "", d.projects[0]?.path || tr("app.532841af6d")),
     );
     const actions = node("div", "card-actions");
+    if (d.assistant_cli) actions.append(button(cliLabels[d.assistant_cli],"primary",()=>openTerminalCLI(d)));
     if (!client.clientManaged) actions.append(node("span", "", `${d.projects.length} ${tr("app.5e7e88508a")}`));
     const start = button(d.online ? tr("app.10663bb415") : tr("app.1c85e906ec"), "", () =>
       openDeviceThreads(d.id),
@@ -810,7 +858,30 @@ const bindingLabels = {
 function reportBinding(stage) {
   void fetch("/api/binding-stage/"+stage,{method:"POST",headers:{"X-CSRF-Token":state.csrf}}).catch(()=>{});
 }
+function showHelperExport() {
+  const file = "connect-" + $("binding-os").value;
+  $("binding-export").textContent = "docker cp agentteam:/opt/connect/" + file + " .\ndocker cp agentteam:/data/connect-root.pem .";
+}
+$("binding-os").addEventListener("change", showHelperExport);
+async function loadBindingMethod() {
+  const output = $("binding-method");
+  const guide = $("binding-helper");
+  output.textContent = tr("binding.loading");
+  $("device-submit").disabled = false;
+  guide.open = false;
+  showHelperExport();
+  try {
+    const data = await api("/api/device-binding");
+    const method = data.method === "loopback" && !["localhost","127.0.0.1","[::1]"].includes(window.location.hostname) ? "remoteLoopback" : data.method;
+    output.textContent = tr("binding." + method) + " " + data.endpoint;
+    guide.open = method === "helper" || method === "remoteLoopback";
+    $("device-submit").disabled = method === "helper";
+  } catch {
+    output.textContent = tr("binding.unavailable");
+  }
+}
 function openDeviceDialog() {
+  loadBindingMethod();
   reportBinding("bind_opened");
   $("device-form").hidden = false;
   $("pairing").hidden = true;
@@ -935,7 +1006,7 @@ $("device-form").addEventListener("submit", async (e) => {
       data = await api("/api/devices", {
         method: "POST",
         body: {
-          name: f.get("name"),
+          name: f.get("name"), assistant_cli:f.get("assistant_cli") || "",
           codex_path: location.codex_path,
           codex_install_dir:location.codex_install_dir,
           codex_home: f.get("codex_home"),
@@ -1134,6 +1205,12 @@ function showPairing(data,path){
  const location=path===undefined?(data.codex_install_dir || (data.codex_auto ? "" : data.codex_path) || ""):path;
  $("pair-ca-help").hidden=!data.pairing_ca;
  state.pairingCommands={"pair-powershell":powershellPairing(data,location),"pair-shell":shellPairing(data,location)};
+ if (Object.hasOwn(cliLabels,data.assistant_cli)) {
+   const cli=data.assistant_cli;
+   const missing=cli+" CLI missing from PATH / 未在 PATH 找到 "+cli+" CLI";
+   state.pairingCommands["pair-powershell"]="& { $tool = Get-Command "+cli+" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1; if (!$tool) { throw '"+missing+"' }; & $tool.Source --version; if ($LASTEXITCODE -ne 0) { throw 'CLI version check failed / 版本检查失败' };\n"+state.pairingCommands["pair-powershell"]+"\n}";
+   state.pairingCommands["pair-shell"]="(command -v "+cli+" >/dev/null || { echo '"+missing+"' >&2; exit 1; }; "+cli+" --version) && {\n"+state.pairingCommands["pair-shell"]+"\n}";
+ }
  $("pair-powershell").textContent=tr("app.0c5e70ad77");
  $("pair-shell").textContent=tr("app.f843a7b684");
 }

@@ -86,7 +86,7 @@ func (s *Server) suggestCollaborationWorkerThreadsLocked(run *collaborationRun, 
 	claims := make(map[string]claim)
 	for i := range proposed {
 		task := &proposed[i]
-		if task.ThreadID != "" {
+		if task.AssistantCLI != "" || task.ThreadID != "" {
 			continue
 		}
 		candidate, exact := previousCollaborationWorker(run, task.collaborationTaskSpec)

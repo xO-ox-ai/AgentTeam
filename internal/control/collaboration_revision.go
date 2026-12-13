@@ -105,6 +105,9 @@ func (s *Server) applyCollaborationRevisionLocked(run *collaborationRun, status,
 		return
 	}
 	plan, err := run.parseWorkflowPlan(result)
+	if err == nil {
+		s.applyTeamCLI(run, &plan)
+	}
 	copy := *run
 	if err == nil {
 		copy.Gates = newCollaborationGates(plan.Gates)

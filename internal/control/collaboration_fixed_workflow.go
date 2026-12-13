@@ -23,7 +23,7 @@ func workflowNode(task collaborationTaskSpec) collaborationTaskSpec {
 	if profile == task.Role {
 		profile = ""
 	}
-	return collaborationTaskSpec{ID: task.ID, Title: task.Title, Role: task.Role, ProfileID: profile, ExecutionMode: task.ExecutionMode, Dependencies: deps, DependencyMode: mode, GateDependencies: gates}
+	return collaborationTaskSpec{stepSettings: task.stepSettings, Criteria: task.Criteria, ID: task.ID, Title: task.Title, Role: task.Role, ProfileID: profile, ExecutionMode: task.ExecutionMode, Dependencies: deps, DependencyMode: mode, GateDependencies: gates}
 }
 
 func (t *fixedTeam) snapshotWorkflow(source *collaborationRun, limits map[string]int) (*collaborationPlan, error) {
@@ -32,7 +32,17 @@ func (t *fixedTeam) snapshotWorkflow(source *collaborationRun, limits map[string
 	}
 	graph := &collaborationPlan{Gates: collaborationGateSpecs(source.Gates)}
 	for _, task := range source.Tasks {
-		graph.Tasks = append(graph.Tasks, workflowNode(task.collaborationTaskSpec))
+		node := workflowNode(task.collaborationTaskSpec)
+		for _, m := range t.Members {
+			key := node.ProfileID
+			if key == "" {
+				key = node.Role
+			}
+			if m.Profile.ID == key && m.AssistantCLI != "" {
+				node.ExecutionMode = "response"
+			}
+		}
+		graph.Tasks = append(graph.Tasks, node)
 	}
 	roster := *t
 	roster.AllowAdditionalRoles = false // Saved graph nodes must have a portable member profile.
@@ -63,6 +73,12 @@ func (t *fixedTeam) importWorkflow(input *collaborationPlan) (*collaborationPlan
 	}
 	ids := map[string]bool{}
 	for _, n := range input.Tasks {
+		if err := n.stepSettings.validate(); err != nil {
+			return nil, err
+		}
+		if !validReviewCriteria(n.Criteria) {
+			return nil, fmt.Errorf("Invalid acceptance criteria / 验收项过长或过多")
+		}
 		if ids[n.ID] || !collaborationIDPattern.MatchString(n.ID) || strings.TrimSpace(n.Title) == "" || len(n.Title) > 300 {
 			return nil, errors.New("流程节点 ID 重复、无效或缺少名称")
 		}
@@ -170,7 +186,7 @@ func (t *fixedTeam) checkWorkflow(tasks []collaborationTaskSpec, gates []collabo
 		if got.DependencyMode != "any" {
 			got.Dependencies = slices.DeleteFunc(got.Dependencies, func(id string) bool { return extras[id] })
 		}
-		if got.Role != want.Role || got.ProfileID != want.ProfileID || got.Title != want.Title || got.ExecutionMode != want.ExecutionMode || got.DependencyMode != want.DependencyMode || !slices.Equal(got.Dependencies, want.Dependencies) || !slices.Equal(got.GateDependencies, want.GateDependencies) {
+		if got.stepSettings != want.stepSettings || got.Criteria != want.Criteria || got.Role != want.Role || got.ProfileID != want.ProfileID || got.Title != want.Title || got.ExecutionMode != want.ExecutionMode || got.DependencyMode != want.DependencyMode || !slices.Equal(got.Dependencies, want.Dependencies) || !slices.Equal(got.GateDependencies, want.GateDependencies) {
 			return mismatch
 		}
 	}

@@ -36,7 +36,7 @@ Open a role version you authored, or select a team you created, then choose **Sh
 **Docker Hub** provides the prebuilt Linux AMD64 image. [Browse image tags](https://hub.docker.com/r/xooooxx/agentteam/tags)
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.3
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.4
 ```
 
 **Docker Compose** builds the image from this repository and stores your workspace in a named volume.
@@ -49,12 +49,12 @@ docker compose up -d --build
 
 Open `http://127.0.0.1:8080`, enter a username and a password of at least 12 characters, then choose **Create account**.
 
-**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.3)
+**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.4)
 
 ```sh
-sha256sum -c agentteam-0.2.3-linux-amd64.tar.sha256
-docker load -i agentteam-0.2.3-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.3
+sha256sum -c agentteam-0.2.4-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.4-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.4
 ```
 
 **From source** with Go 1.26 or later, run `go run ./cmd/agentteam`. To build a standalone executable, run `go build -trimpath -o agentteam ./cmd/agentteam`. Web assets ship inside the executable.
@@ -84,12 +84,12 @@ Official Codex requires HTTPS for a direct connection to another computer. HTTP 
 | Your deployment | Docker settings |
 | --- | --- |
 | You have an HTTPS domain with a certificate your devices trust | Leave `AGENTTEAM_BUILTIN_HTTPS=false` (default). Set `AGENTTEAM_ENDPOINT=https://team.example.com` and forward all paths, WebSocket upgrades and streaming to port 8080 with your existing reverse proxy. |
-| You only have a LAN IP | Set `AGENTTEAM_BUILTIN_HTTPS=true` and `AGENTTEAM_HTTPS_HOST=192.168.1.10`. Replace the example IP with your Docker server’s LAN IP and publish port 8443. |
+| You have a LAN IP and want direct HTTPS binding | Set `AGENTTEAM_BUILTIN_HTTPS=true` and `AGENTTEAM_HTTPS_HOST=192.168.1.10`. Replace the example IP with your Docker server’s LAN IP and publish port 8443. |
 
 1. **Start the container.** Put your settings in the Compose project's `.env` and run `docker compose up -d --build`. For Docker Run, the LAN IP equivalent is:
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.3
+docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.4
 ```
 
 2. **Open the workspace.** With an existing trusted domain, open it directly. With built-in HTTPS, run the following on the Docker host and paste its output into PowerShell on the computer that opens the web UI. Use `macos` or `linux` for those systems. This trusts the deployment’s CA on the browser computer. Then open `https://192.168.1.10:8443`. With Compose use `docker compose exec -T agentteam agentteam-entrypoint browser-trust windows`. If a managed browser has a separate trust store, import the public root exported with `docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt`.
@@ -110,13 +110,28 @@ AGENTTEAM_ENDPOINT=http://192.168.1.10:8080
 AGENTTEAM_EXECUTOR_ORIGIN=http://127.0.0.1:8080
 ```
 
-**Connect Codex.** The first address is for browsers. The executor address is used by the pairing command and relay. With Codex on the server, the loopback address above works directly. On another PC the official Codex executor requires HTTPS for a non-loopback address. If you already use SSH, run the following on that PC, keep it open, then run the pairing command there. The browser can continue using the LAN IP.
+#### Only HTTP is available
+
+Choose the row for the computer **running Codex**. A phone that opens the dashboard can be on a different network.
+
+| Where Codex runs | What to do |
+| --- | --- |
+| On the Docker host | Open `http://127.0.0.1:8080` on that computer. Use **Add device** and run its command there. Set the executor origin to this loopback URL if the dashboard uses a LAN IP. |
+| On another computer with only an HTTP LAN address | Use the local connection helper below. It uses the same published port as the dashboard and verifies your deployment’s certificate itself. |
+| On another computer with SSH access to the Docker host | Set `AGENTTEAM_EXECUTOR_ORIGIN=http://127.0.0.1:8080`. On the Codex computer run `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8080:127.0.0.1:8080 user@192.168.1.10`. Replace the SSH login and host, verify the host key and leave SSH running. Run the binding command on that computer. |
+| On several computers where you want direct commands | Turn on `AGENTTEAM_BUILTIN_HTTPS` and follow the certificate steps above. |
+| Behind an existing HTTPS reverse proxy | Set the executor origin to the HTTPS address that the Codex computer can reach and trust. The proxy can forward HTTP to Docker. Forward WebSocket upgrades as well. |
+
+**Using the local helper.** Use AgentTeam 0.2.4 or later. Publish the HTTP port to the LAN, for example with `AGENTTEAM_BIND_IP=0.0.0.0` in Compose. On the Docker host, export the helper for the target computer and the deployment’s public certificate. The Windows x64 example uses a container named `agentteam`. With Compose, use `docker compose cp agentteam:/… .` for each file.
 
 ```sh
-ssh -N -L 127.0.0.1:8080:127.0.0.1:8080 user@192.168.1.10
+docker cp agentteam:/opt/connect/connect-windows-amd64.exe .
+docker cp agentteam:/data/connect-root.pem .
 ```
 
-If a trusted HTTPS proxy is available, set `AGENTTEAM_EXECUTOR_ORIGIN` to its HTTPS URL and pair directly. The standalone binary also accepts `-executor-origin`. When omitted, the executor uses the browser origin.
+Transfer both files together using a trusted channel, such as a USB drive. Run the helper **on the computer with Codex**, enter the Docker address (for example `http://192.168.1.10:8080`), then open the local address printed by the helper. Sign in, choose **Add device** and run the generated command there. Keep the helper open while using Codex. To repair a binding, open **Repair connection** in the same local page. After a restart, use the same local port. If it is occupied, choose a free port with `-port` and regenerate the binding command through that address.
+
+The binding page lists the filenames for Windows, macOS and Linux on x64 or ARM64. On macOS and Linux, give the exported file execute permission (for example `chmod +x connect-darwin-arm64`), then run it with `./connect-darwin-arm64`. The helper checks the server certificate on each connection and carries the browser and executor traffic inside TLS. The certificate stays beside the helper. Back up the deployment’s data volume to preserve its identity.
 
 Registration is open to people who can reach your deployment. Use a private LAN or restrict access at the reverse proxy as appropriate. For a backup, stop the service and copy the entire data volume, including its keys. Keep a single service instance per volume.
 

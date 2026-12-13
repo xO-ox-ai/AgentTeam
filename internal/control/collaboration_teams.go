@@ -14,6 +14,7 @@ import (
 )
 
 type teamMember struct {
+	AssistantCLI  string                       `json:"assistant_cli,omitempty"`
 	Profile       roleProfile                  `json:"profile"`
 	Count         int                          `json:"count,omitempty"`
 	ExecutionMode string                       `json:"execution_mode,omitempty"`
@@ -178,6 +179,10 @@ func (s *Server) fixedTeams(w http.ResponseWriter, r *http.Request, session brow
 			writeJSON(w, 200, created)
 			return
 		}
+		if match := s.store.duplicateTeam(created); match != nil {
+			duplicateTemplate(w, r, "team", match.ID, match.localizedDefault(l10n.Language(r)).Name, 0)
+			return
+		}
 		if data.FixedTeams == nil {
 			data.FixedTeams = map[string]*fixedTeam{}
 		}
@@ -239,6 +244,9 @@ func (s *Store) resolveTeamMembers(members []teamMember, session browserSession,
 			return errors.New("角色重复或数量无效")
 		}
 		seen[id] = true
+		if m.AssistantCLI != "" && (terminalCLIs[m.AssistantCLI] == "" || p.Role == "coordinator" || m.ExecutionMode == "workspace") {
+			return errors.New("Use a supported CLI for a text worker / 第三方 CLI 适用于文字工位")
+		}
 		m.Profile = p
 		if m.Model != nil {
 			if len(m.Model.Options) > 0 {
