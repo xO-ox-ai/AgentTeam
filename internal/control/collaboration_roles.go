@@ -114,15 +114,13 @@ func (s *Store) restoreBuiltinRoles(now time.Time) {
 			continue
 		}
 		hasFirst := len(t.Versions) > 0 && t.Versions[0].Version == 1
-		if t.Builtin && !t.Locked && hasFirst && !t.Versions[0].Locked && t.Versions[0].CreatedAt.IsZero() && t.Versions[0].Prompt == seed.Versions[0].Prompt {
+		if t.Builtin && !t.Locked && hasFirst && !t.Versions[0].Locked && t.Versions[0] == seed.Versions[0] {
 			continue
 		}
 		if !hasFirst {
 			t.Versions = append(seed.Versions, t.Versions...)
 		} else {
-			t.Versions[0].CreatedAt = time.Time{}
-			t.Versions[0].Locked = false
-			t.Versions[0].Prompt = seed.Versions[0].Prompt
+			t.Versions[0] = seed.Versions[0]
 		}
 		t.Builtin = true
 		t.Locked = false
@@ -262,6 +260,7 @@ func (run *collaborationRun) planningRoleNames() string {
 }
 
 type roleCatalogEntry struct {
+	Preference string `json:"preference,omitempty"`
 	roleTemplate
 	PreferredVersion int   `json:"preferred_version,omitempty"`
 	Mine             bool  `json:"mine,omitempty"`
@@ -299,7 +298,9 @@ func (s *Server) roleTemplateCatalog(w http.ResponseWriter, r *http.Request, ses
 		s.store.mu.Lock()
 		catalog := make(map[string]roleCatalogEntry, len(s.store.data.RoleTemplates))
 		for id, t := range s.store.visibleRoles(session.Group) {
-			catalog[id] = t.catalogEntry(session, l10n.Language(r))
+			entry := t.catalogEntry(session, l10n.Language(r))
+			entry.Preference = s.store.data.CatalogPreferences[session.Group]["role/"+id]
+			catalog[id] = entry
 		}
 		s.store.mu.Unlock()
 		writeJSON(w, 200, catalog)

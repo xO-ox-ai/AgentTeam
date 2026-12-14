@@ -184,6 +184,7 @@ func New(cfg Config) (*Server, error) {
 		writeJSON(w, 200, map[string]string{"auth_mode": "local", "version": Version})
 	})
 	mux.HandleFunc("POST /api/login", s.accountLogin(false))
+	mux.HandleFunc("PUT /api/collaboration/catalog/preference", s.authorized(s.saveCatalogPreference))
 	mux.HandleFunc("POST /api/collaboration/teams/preview", s.authorized(s.fixedTeams))
 	mux.HandleFunc("PATCH /api/collaboration/teams/{id}", s.authorized(s.fixedTeams))
 	for _, method := range []string{"GET", "POST", "PUT"} {
@@ -255,7 +256,7 @@ func New(cfg Config) (*Server, error) {
 	mux.HandleFunc("POST /cloud/environment/{device}/validate", s.validate)
 	mux.HandleFunc("GET /relay/{device}", s.executorSocket)
 	if cfg.Web != nil {
-		for _, route := range []string{"/{$}", "/index.html", "/en/messages.json", "/zh-CN/messages.json", "/browser.js", "/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/collaboration.js", "/collaboration-chat.js", "/collaboration-json.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/windows-bind.json", "/en/windows-bind.json", "/zh-CN/windows-bind.json", "/style.css", "/brand/{asset}"} {
+		for _, route := range []string{"/{$}", "/index.html", "/en/messages.json", "/zh-CN/messages.json", "/browser.js", "/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/collaboration.js", "/collaboration-chat.js", "/collaboration-json.js", "/collaboration-catalog.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/windows-bind.json", "/en/windows-bind.json", "/zh-CN/windows-bind.json", "/style.css", "/brand/{asset}"} {
 			mux.Handle("GET "+route, cfg.Web)
 		}
 	}

@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf16"
 )
 
 const codexMediaChunkSize = 512 * 1024
@@ -46,12 +45,7 @@ func codexMediaCommand(source, platform string) ([]string, string, error) {
 		!strings.ContainsAny(normalized[2:], ":*?\x00\r\n") {
 		script := "$ErrorActionPreference='Stop'\n$ProgressPreference='SilentlyContinue'\nAdd-Type -TypeDefinition @'\n" + codexMediaWindowsSource +
 			"\n'@\n[AgentTeamMediaReader]::Run()\n"
-		units := utf16.Encode([]rune(script))
-		bytes := make([]byte, len(units)*2)
-		for i, unit := range units {
-			bytes[i*2], bytes[i*2+1] = byte(unit), byte(unit>>8)
-		}
-		return []string{"powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(bytes)}, fileURI(normalized[:3]), nil
+		return backgroundPowerShell(script), fileURI(normalized[:3]), nil
 	}
 	if !strings.EqualFold(platform, "windows") && strings.HasPrefix(source, "/") && path.Clean(source) == source &&
 		!strings.ContainsAny(source, "\x00\r\n") {

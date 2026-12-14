@@ -109,6 +109,7 @@ type diskState struct {
 	AccountRoles                map[string]map[string]roleTemplate   `json:"account_roles,omitempty"`
 	Accounts                    map[string]accountRecord             `json:"accounts,omitempty"`
 	FixedTeams                  map[string]*fixedTeam                `json:"fixed_teams,omitempty"`
+	CatalogPreferences          map[string]map[string]string         `json:"catalog_preferences,omitempty"`
 	SelectedTeams               map[string]string                    `json:"selected_teams,omitempty"`
 	RoleTemplates               map[string]roleTemplate              `json:"role_templates"`
 	CollaborationPools          map[string][]collaborationPoolDevice `json:"collaboration_pools,omitempty"`
@@ -278,6 +279,7 @@ func (s *Store) saveLocked() error {
 	view.Accounts = s.data.Accounts
 	view.FixedTeams, view.SelectedTeams = s.data.FixedTeams, s.data.SelectedTeams
 	view.AccountRoles = s.data.AccountRoles
+	view.CatalogPreferences = s.data.CatalogPreferences
 	view.RoleTemplates = s.data.RoleTemplates
 	view.HistoryRanges = s.data.HistoryRanges
 	view.CollaborationPools = s.data.CollaborationPools

@@ -9,21 +9,26 @@ import (
 	"strings"
 )
 
-//go:embed brand index.html i18n.js browser.js app.js clients.js launcher.js collaboration-json.js collaboration.js collaboration-chat.js collaboration-pixels.js collaboration-workflow.js style.css collaboration.css *.ps1
+//go:embed brand index.html i18n.js browser.js app.js clients.js launcher.js collaboration-json.js collaboration-catalog.js collaboration.js collaboration-chat.js collaboration-pixels.js collaboration-workflow.js style.css collaboration.css *.ps1 Start-Hidden.js
 var assets embed.FS
 
 func Handler() http.Handler {
 	mux := http.NewServeMux()
 	for _, language := range []string{"en", "zh-CN"} {
 		messages := l10n.Messages(language)
-		scripts := make(map[string]string, 4)
+		scripts := make(map[string]string, 5)
 		for key, file := range map[string]string{
 			"bootstrap": "Start-Binding.ps1",
+			"launcher":  "Start-Hidden.js",
 			"setup":     "Bind-Codex.ps1",
 			"worker":    "Reconnect-Worker.ps1",
 			"desktop":   "Start-SharedDesktop.ps1",
 		} {
 			script, _ := assets.ReadFile(file)
+			if key == "setup" || key == "worker" {
+				request, _ := assets.ReadFile("Pairing-Request.ps1")
+				script = []byte(strings.Replace(string(script), "# Include pairing request", string(request), 1))
+			}
 			scripts[key] = l10n.Render(string(script), messages, func(s string) string { return s })
 		}
 		bundle, _ := json.Marshal(scripts)
@@ -51,7 +56,7 @@ func Handler() http.Handler {
 		})
 	}
 	files := http.FileServerFS(assets)
-	for _, path := range []string{"/browser.js", "/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/style.css", "/collaboration-json.js", "/collaboration.js", "/collaboration-chat.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/brand/agentteam-mark.svg"} {
+	for _, path := range []string{"/browser.js", "/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/style.css", "/collaboration-json.js", "/collaboration-catalog.js", "/collaboration.js", "/collaboration-chat.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/brand/agentteam-mark.svg"} {
 		mux.Handle("GET "+path, files)
 	}
 	return mux

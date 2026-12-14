@@ -16,29 +16,46 @@
 
 在「固定小队」里预览、创建或编辑小队模板。本次协作用哪支小队，请在「新建协作」的工作目标下方选择。
 
+### 0.2.8 更新
+
+在「Agent 小队 → 设置」中，可按名字或职责搜索角色，也能用成员或流程步骤搜索小队。收藏会置顶，隐藏后可从「已隐藏」恢复。偏好随账号保存，不影响已保存的协作或自动组队。
+
+| 新增小队 | 分工和交付 |
+| --- | --- |
+| 缺陷修复与回归 | 复现、修复、复测。未通过时最多返工两次，仍有问题则报告剩余风险。 |
+| Web 功能交付 | 交互和后端并行，前端集成，测试覆盖手机和桌面路径。 |
+| 调研与事实核查 | 事实核查员独立核对资料和争议主张，再由作者修订。 |
+| 数据清洗与核对 | 数据工程师在副本上清洗，测试和数据分析分别验证重跑结果和总数。 |
+
+手机端可按编号阅读流程、依赖和验收要求。发布、故障恢复、离职权限回收和采购付款材料准备新增人工确认。新选择的内置小队使用这些设置，原有协作保留启动时的流程。
+
+![手机上的流程步骤、依赖和返工判定](docs/screenshots/mobile-workflow-zh-CN.png)
+
 ### 从社区导入，也把自己的模板分享出去
 
 打开角色目录或固定小队，选择**从社区导入**，预览 GitHub 上的角色提示词或流程，导入后保存为自己的版本。预览和保存后的本地副本都以贡献者的 GitHub 账号署名，例如 `@octocat`。浏览和导入无需 GitHub 账号。浏览器需要能访问 api.github.com，内网也可以导入已下载的 JSON。
 
-![从公开社区目录预览并导入角色](docs/screenshots/community-import.png)
+可以试试[会议决策与行动项交接](community/teams/meeting-handoff.json)，确认责任人和期限后生成跟进清单。也可以用[提案双人独立评审](community/teams/proposal-review.json)，让两个角色分别分析关键假设和成本，再合并成决策备忘录。社区目录支持按文件名搜索，导入前可检查提示词、流程和原始 JSON。分享时会省略本部署的模型选择，请在公开前检查名称、职责和步骤里是否含有内部信息。
+
+![从公开社区目录预览并导入角色](docs/screenshots/community-import-zh-CN.png)
 
 在自己编写的角色版本旁或自己创建的小队中选择**分享到 GitHub**。核对即将公开的内容，然后提交预填的 GitHub 议题。较长的模板可以从分享面板复制 JSON 粘贴到正文。GitHub 会把符合格式的提交写进[共享模板目录](community)。首次使用者可以从面板进入 GitHub 注册；超过 GitHub 议题长度限制的模板可通过 PR 贡献。
 
 ### 可以做什么
 
 - **继续会话。** 选择电脑和项目，打开已有会话，发送附件，下载会话生成的文件。
-- **组织小队。** 24 个内置固定小队涵盖游戏本地化、版本发布、招聘面试和财务月结等工作。每个模板都有角色、步骤和依赖关系，也可以让协调员自动选人。
+- **组织小队。** 28 个内置固定小队涵盖游戏本地化、版本发布、招聘面试和财务月结等工作。每个模板都有角色、步骤和依赖关系，也可以让协调员自动选人。
 - **查看进度。** 先审核草案，再查看任务依赖和工位会话。完成后可以阅读汇总、下载交付物。
-- **自定义角色。** 从 53 个内置角色起步，保存自己的角色版本，分享小队模板。每个账号分别管理自己的设备、会话和审批，页面可随时切换中英文。
+- **自定义角色。** 从 55 个内置角色起步，保存自己的角色版本，分享小队模板。每个账号分别管理自己的设备、会话和审批，页面可随时切换中英文。
 
-![角色库展示不同角色的职责和编辑入口](docs/screenshots/role-library.png)
+![角色库展示不同角色的职责和编辑入口](docs/screenshots/role-library-zh-CN.png)
 
 ### 本机体验
 
 **Docker Hub** 提供已构建的 Linux AMD64 镜像。[查看镜像标签](https://hub.docker.com/r/xooooxx/agentteam/tags)
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.7
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.8
 ```
 
 **Docker Compose** 会从源码构建镜像，并将工作区保存在命名卷中。
@@ -51,12 +68,12 @@ docker compose up -d --build
 
 打开 `http://127.0.0.1:8080`，输入用户名与至少 12 个字符的密码，点击“创建账号”。
 
-**Docker 离线部署**适合不能直接拉取镜像的内网服务器。下载 Linux AMD64 镜像和校验文件，在下载目录运行以下命令。[镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.7)
+**Docker 离线部署**适合不能直接拉取镜像的内网服务器。下载 Linux AMD64 镜像和校验文件，在下载目录运行以下命令。[镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.8)
 
 ```sh
-sha256sum -c agentteam-0.2.7-linux-amd64.tar.sha256
-docker load -i agentteam-0.2.7-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.7
+sha256sum -c agentteam-0.2.8-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.8-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.8
 ```
 
 **源码运行**需要 Go 1.26 或更新版本。在项目目录运行 `go run ./cmd/agentteam`，或用 `go build -trimpath -o agentteam ./cmd/agentteam` 编译独立程序。网页资源已随程序内置。
@@ -80,6 +97,10 @@ AGENTTEAM_DATABASE_DSN=postgres://agentteam:YOUR_PASSWORD@db.example.com:5432/ag
 旧版首次升级会自动将 `state.json` 导入 SQL。从 SQLite 改用新的 PostgreSQL 空库时，服务会从挂载的 SQLite 库迁入记录。如果数据库无法连接或与实例身份不符，服务会停止启动。备份时同时保存 PostgreSQL 和整个 `/data`，包括 `secret` 和 `storage.id`。切回旧后端或旧版本时，恢复升级前对应的整套备份。升级确认后可把旧 JSON 移到受保护的备份目录。
 
 ### 绑定设备时选择助手或本地模型
+
+Windows 支持桌面安装和兼容的原生 `codex.exe`。只有 CLI 时，脚本启动本机回环 app-server，跳过桌面快捷方式。登录恢复、联合快捷方式和后台检查使用隐藏窗口，粘贴绑定命令的 PowerShell 保持可见。若公司禁用了 Windows Script Host，请先确认能否使用自动恢复。
+
+升级后如需更新本机脚本，请先保存工作，再复制新的修复命令到已绑定电脑执行，修复可能重启所选桌面。CLI 消息限 8000 个 UTF-8 字节。发送后网络中断时，请先核对原请求，避免重复执行。
 
 打开「接入一台电脑」，可以直接选择 **Codex、Claude Code、Gemini CLI、Muse Code、Qwen3、DeepSeek-R1 或 GLM-4**。七种选项都通过目标电脑上的官方 Codex 执行器连接。使用 Claude、Gemini 或 Muse 时，先在目标电脑安装对应的 CLI 并登录。可以在高级设置里指定项目目录。留空时，设备上线后会自动使用执行器上报的启动目录。最后复制绑定页生成的 Windows PowerShell 或 Linux/macOS 命令，在目标电脑上执行。
 
@@ -109,7 +130,7 @@ AGENTTEAM_DATABASE_DSN=postgres://agentteam:YOUR_PASSWORD@db.example.com:5432/ag
 1. **启动容器。** 使用 Compose 时，将上表中的参数填入项目的 `.env`，执行 `docker compose up -d --build`。只有内网 IP 时也可以复制下面的 Docker Run 命令。
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.7
+docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.8
 ```
 
 2. **打开管理网页。** 已有受信任域名时，直接打开域名。使用内建 HTTPS 时，在 Docker 服务器执行下面的命令，把打印出的命令复制到打开网页的电脑上，用 PowerShell 执行。Mac 或 Linux 将末尾的 `windows` 换成 `macos` 或 `linux`。命令会将本次部署的根证书加入浏览器电脑的用户或系统信任库。随后打开 `https://192.168.1.10:8443`。使用 Compose 时改用 `docker compose exec -T agentteam agentteam-entrypoint browser-trust windows`。如果单位管理的浏览器使用单独的信任库，可用 `docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt` 导出公开根证书并导入浏览器。

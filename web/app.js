@@ -157,6 +157,8 @@ function showLogin() {
   state.fileDrafts.clear();state.approvalResponses.clear();state.activityPanels.clear();
   $("auth-loading").hidden = true;
   state.imageDrafts.clear();state.textDrafts.clear();state.preparingImages.clear();$("image-previews").replaceChildren();
+  pendingCLI.clear();
+  document.querySelectorAll("dialog.cli-dialog").forEach(dialog=>dialog.close());
   state.accountUsername="";state.positionReady=false;state.restoringPosition=false;state.adminFlight=null;state.adminQueued=false;
   state.isAdmin=false;leaveAdmin();$("admin-open").hidden=true;$("admin-summary").replaceChildren();$("admin-accounts").replaceChildren();$("admin-daily").replaceChildren();$("admin-events").replaceChildren();$("admin-search").value="";
   state.pairingCommands={};
@@ -354,48 +356,105 @@ async function refresh({body=true}={}) {
 const cliLabels={claude:"Claude Code",gemini:"Gemini CLI",muse:"Muse Code",qwen:"Qwen3",deepseek:"DeepSeek-R1",glm:"GLM-4"};
 const ollamaModels = {qwen:"qwen3:8b", deepseek:"deepseek-r1:8b", glm:"glm4:9b"};
 
+// Retain the same id if a dialog closes or the response is lost. Only a confirmed
+// result (including a known rejection) releases this device for the next prompt.
+const pendingCLI = new Map();
 function openTerminalCLI(device) {
-  const dialog=document.createElement("dialog");
-  const form=document.createElement("form");
-  const transcript=node("section","");
-  const status=node("p","fine");
-  const input=document.createElement("textarea");
-  input.maxLength=8000;input.required=true;input.rows=4;
-  input.setAttribute("aria-label",tr("cli.send"));
-  const submit=node("button","primary",tr("cli.send"));
-  submit.type="submit";
-  const close=button(tr("cli.close"),"secondary",()=>dialog.close());
-  close.type="button";
-  form.append(node("h2","",cliLabels[device.assistant_cli]+" · "+device.name),transcript,input,status,submit,close);
-  dialog.append(form);document.body.append(dialog);dialog.showModal();
-  const endpoint="/api/devices/"+encodeURIComponent(device.id)+"/cli";
-  let pending=null,timer=null;
-  async function read(){
-    clearTimeout(timer);
-    try {
-      const rows=await api(endpoint);
-      if(!dialog.open)return;
-      transcript.replaceChildren();
-      for(const row of (rows||[]).slice().reverse()){
-        transcript.append(node("strong","",row.prompt),node("p","collaboration-goal",row.text || tr("cli."+row.state)));
-      }
-      if((rows||[]).some(r=>r.state==="running")) timer=setTimeout(read,1500);
-    }catch(error){if(dialog.open)status.textContent=error.message;}
+  const dialog = document.createElement("dialog");
+  dialog.className = "cli-dialog";
+  const form = document.createElement("form");
+  const transcript = node("section", "cli-transcript");
+  const status = node("p", "fine");
+  status.setAttribute("role", "status");
+  const input = document.createElement("textarea");
+  input.maxLength = 8000;
+  input.required = true;
+  input.rows = 4;
+  input.setAttribute("aria-label", tr("cli.send"));
+  const submit = node("button", "primary", tr("cli.send"));
+  submit.type = "submit";
+  const refresh = button(tr("cli.refresh"), "secondary", () => read());
+  const close = button(tr("cli.close"), "secondary", () => dialog.close());
+  refresh.type = close.type = "button";
+  const actions = node("div", "cli-actions");
+  actions.append(refresh, close, submit);
+  form.append(node("h2","",cliLabels[device.assistant_cli]+" · "+device.name), transcript, input, status, actions);
+  dialog.append(form);
+  document.body.append(dialog);
+  const endpoint = "/api/devices/" + encodeURIComponent(device.id) + "/cli";
+  let timer, latest = 0, busy = false, running = false;
+  input.value = pendingCLI.get(device.id)?.prompt || "";
+  function sync() {
+    const pending = pendingCLI.has(device.id);
+    input.readOnly = pending;
+    submit.disabled = busy || running;
+    submit.textContent = tr(pending ? "browse.cli.retry" : "cli.send");
   }
-  dialog.addEventListener("close",()=>{clearTimeout(timer);dialog.remove();},{once:true});
-  form.onsubmit=async event=>{
-    event.preventDefault();
-    const prompt=input.value.trim();
-    if(!prompt || submit.disabled)return;
-    if(!pending || pending.prompt!==prompt) {
-      const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
-      pending={id,prompt};
+  async function read() {
+    clearTimeout(timer);
+    const ticket = ++latest;
+    refresh.disabled = true;
+    try {
+      const rows = await api(endpoint) || [];
+      if (!dialog.open || latest !== ticket) return;
+      const atEnd = transcript.scrollHeight - transcript.scrollTop <= transcript.clientHeight + 24;
+      const pending = pendingCLI.get(device.id);
+      if (pending && rows.some(r => r.id === pending.id)) {
+        pendingCLI.delete(device.id);
+        input.value = "";
+      }
+      const fragment = document.createDocumentFragment();
+      for (const row of [...rows].reverse()) {
+        const card = node("article", "cli-" + row.state);
+        card.append(node("strong","",row.prompt),node("p","",row.text || tr("cli."+row.state)));
+        fragment.append(card);
+      }
+      transcript.replaceChildren(fragment);
+      if (atEnd) transcript.scrollTop = transcript.scrollHeight;
+      running = rows.some(r => r.state === "running");
+      status.textContent = pendingCLI.has(device.id) ? tr("browse.cli.unknown") : running ? tr("browse.cli.wait") : "";
+      if (running) timer = setTimeout(read, 1500);
+    } catch (error) {
+      if (!dialog.open || latest !== ticket) return;
+      status.textContent = error.message;
+      if (running) timer = setTimeout(read, 4000);
+    } finally {
+      if (latest === ticket) { refresh.disabled = false; sync(); }
     }
-    submit.disabled=true;
-    try{await api(endpoint,{method:"POST",body:pending});input.value="";pending=null;status.textContent="";await read();}
-    catch(error){status.textContent=error.message;await read();}
-    finally{submit.disabled=false;}
+  }
+  dialog.addEventListener("close", () => { ++latest; clearTimeout(timer); dialog.remove(); }, {once:true});
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const prompt = input.value.trim();
+    if (!prompt || busy || running || submit.disabled) return;
+    if (new TextEncoder().encode(prompt).length > 8000) { status.textContent = tr("browse.cli.long"); return; }
+    const request = pendingCLI.get(device.id) || {id: requestID(), prompt};
+    pendingCLI.set(device.id, request);
+    ++latest;
+    clearTimeout(timer);
+    busy = refresh.disabled = true;
+    sync();
+    let failure = "";
+    try {
+      await api(endpoint, {method:"POST", body:request});
+      if (pendingCLI.get(device.id) === request) pendingCLI.delete(device.id);
+      input.value = "";
+    } catch (error) {
+      if ([400,403,404,409].includes(error.http) && pendingCLI.get(device.id) === request) {
+        pendingCLI.delete(device.id);
+      }
+      failure = error.message;
+    } finally {
+      if (dialog.open) {
+        await read();
+        busy = false;
+        sync();
+        if (failure && input.value) status.textContent = [failure, status.textContent].filter(Boolean).join(" · ");
+      }
+    }
   };
+  dialog.showModal();
+  submit.disabled = true;
   void read();
 }
 
@@ -1703,7 +1762,7 @@ async function loadEarlierMessages(){
 }
 function splitCodexLocation(value){
  const path=cleanCodexLocation(value);
- const file=path && (/\.(exe|cmd|ps1)$/i.test(path) || /[/\\]codex$/i.test(path));
+ const file=path && (/\.(exe|cmd|bat|ps1)$/i.test(path) || /[/\\]codex$/i.test(path));
  return {codex_path:file?path:"codex",codex_install_dir:file?"":path};
 }
 // Only the allowlisted stage leaves the PC. Keep CLI output and credentials local.
@@ -1722,15 +1781,17 @@ function assistantPreflight(provider, windows) {
   } else {
     checks.push(["bind_cli_version_failed", cli + " · " + tr("binding.cliVersionFailed"), "--version"]);
   }
-  return checks.map(([stage, message, command], index) => {
+  const lines = checks.map(([stage, message, command], index) => {
     if (windows) {
-      const fail = "Send-BindingStage '" + stage + "'; throw " + psQuote(message);
+      const fail = "$wh.preflightFailed=$true; Send-BindingStage '" + stage + "'; throw " + psQuote(message);
       if (index === 0) return command + " { " + fail + " }";
-      return "try { & $tool.Source " + command + " *> $null; if ($LASTEXITCODE -ne 0) { throw 'preflight' } } catch { " + fail + " }";
+      const args = command.split(" ").map(psQuote).join(",");
+      return "if (!(Invoke-AgentTeamProbe $tool.Source @(" + args + ")).ok) { " + fail + " }";
     }
     const run = index === 0 ? command : cli + " " + command;
     return run + " >/dev/null 2>&1 || { agentteam_report " + stage + "; printf '%s\\n' " + shellQuote(message) + " >&2; return 1; }";
   }).concat(windows ? "Send-BindingStage 'bind_assistant_ready'" : "agentteam_report bind_assistant_ready");
+  return windows ? ["$wh.preflight = {", ...lines, "}"] : lines;
 }
 function powershellPairing(data,location){
  const server=data.server_url.replace(/\/$/,"");
@@ -1744,7 +1805,7 @@ function powershellPairing(data,location){
    "  [IO.File]::WriteAllBytes($wh.caFile,[Convert]::FromBase64String("+psQuote(btoa(data.pairing_ca))+"))"
  ] : [];
  const download=data.pairing_ca
-   ? "(& { $body = & curl.exe --fail --silent --show-error --ssl-revoke-best-effort --max-time 20 --cacert $wh.caFile "+psQuote(server+"/"+language+"/windows-bind.json")+"; if ($LASTEXITCODE) { throw 'TLS download failed / TLS 下载失败' }; $body -join [Environment]::NewLine })"
+   ? "(& { $body = & curl.exe -q --fail --silent --show-error --ssl-revoke-best-effort --max-time 20 --cacert $wh.caFile "+psQuote(server+"/"+language+"/windows-bind.json")+"; if ($LASTEXITCODE) { throw 'TLS download failed / TLS 下载失败' }; $body -join [Environment]::NewLine })"
    : "(Invoke-WebRequest -UseBasicParsing -Uri "+psQuote(server+"/"+language+"/windows-bind.json")+
    " -MaximumRedirection 0 -TimeoutSec 20 -ErrorAction Stop).Content";
  return [
@@ -1761,7 +1822,7 @@ function powershellPairing(data,location){
   tr("app.533faecf33"),
   "  Send-BindingStage 'bind_setup_started'",
   "  try { & ([scriptblock]::Create([string]$bundle.bootstrap)) $wh $bundle }",
-  "  catch { Send-BindingStage 'bind_setup_failed'; throw ($_.Exception.Message.Replace($wh.token,'[REDACTED]')) }",
+  "  catch { if (!$wh.preflightFailed) { Send-BindingStage 'bind_setup_failed' }; throw ($_.Exception.Message.Replace($wh.token,'[REDACTED]')) }",
   tr("app.4403a0d667"),
   "}",
  ].join("\n");

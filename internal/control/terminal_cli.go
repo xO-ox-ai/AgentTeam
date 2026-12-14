@@ -57,7 +57,7 @@ func (s *Server) terminalCLI(w http.ResponseWriter, r *http.Request, session bro
 		return
 	}
 	body.Prompt = strings.TrimSpace(body.Prompt)
-	if !collaborationIDPattern.MatchString(body.ID) || len(body.ID) < 8 || body.Prompt == "" || len(body.Prompt) > 8000 {
+	if !collaborationIDPattern.MatchString(body.ID) || len(body.ID) < 8 || body.Prompt == "" || strings.ContainsRune(body.Prompt, 0) || len(body.Prompt) > 8000 {
 		fail(w, 400, "Invalid request / 消息无效")
 		return
 	}
@@ -72,7 +72,7 @@ func (s *Server) terminalCLI(w http.ResponseWriter, r *http.Request, session bro
 		writeJSON(w, 200, old)
 		return
 	}
-	if device := s.store.data.Devices[d.ID]; device == nil || device.Revoked {
+	if device := s.store.data.Devices[d.ID]; device == nil || device.Group != session.Group || device.Revoked || device.AssistantCLI != d.AssistantCLI {
 		s.store.mu.Unlock()
 		fail(w, 404, "Device unavailable / 设备不可用")
 		return
@@ -109,6 +109,10 @@ func (s *Server) terminalCLI(w http.ResponseWriter, r *http.Request, session bro
 		row.State, row.Text = "completed", reply
 		if err != nil {
 			row.State = "unknown"
+			var exit cliExitError
+			if errors.As(err, &exit) {
+				row.State = "failed"
+			}
 			row.Text = err.Error()
 		}
 		s.store.mu.Lock()
@@ -166,7 +170,7 @@ if($tool){try {
 `
 	args := []string{"/bin/sh", "-c", unix}
 	if windows {
-		args = []string{"powershell.exe", "-NoProfile", "-NonInteractive", "-Command", win}
+		args = backgroundPowerShell(win)
 	}
 	id := "vendor-" + uuid()
 	params := map[string]any{"processId": id, "argv": args, "cwd": fileURI(cwd), "tty": false, "pipeStdin": false, "env": map[string]string{"TERMINAL_CLI": executable, "TERMINAL_MODEL": model, "TERMINAL_INPUT": prompt}, "envPolicy": map[string]any{"inherit": "all", "ignoreDefaultExcludes": false, "exclude": []string{"CODEX_ACCESS_TOKEN", "CODEX_API_KEY"}, "includeOnly": []string{}, "set": map[string]string{}}}
@@ -201,7 +205,10 @@ if($tool){try {
 				buf.Write(c.Chunk)
 			}
 		}
-		if (result.Exited || result.Closed) && len(result.Chunks) == 0 || result.Failure != nil {
+		if result.Failure != nil {
+			return "", errors.New("CLI transport interrupted. Check the terminal before sending again / CLI 通信中断，请先核对本机执行结果")
+		}
+		if (result.Exited || result.Closed) && len(result.Chunks) == 0 {
 			break
 		}
 	}
@@ -213,7 +220,11 @@ if($tool){try {
 	code := strings.TrimSpace(output[p+len(marker):])
 	switch code {
 	case "0":
-		return strings.TrimSpace(output[:p]), nil
+		answer := strings.TrimSpace(output[:p])
+		if answer == "" {
+			return "", errors.New("The CLI returned no text. Check local output / CLI 未返回文字，请核对本机执行结果")
+		}
+		return answer, nil
 	case "126":
 		if model != "" {
 			return "", cliExitError{fmt.Sprintf("Start Ollama and run ollama pull %s / 请启动 Ollama 并运行 ollama pull %s", model, model)}

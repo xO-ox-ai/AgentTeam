@@ -2,7 +2,16 @@ import { tr } from "./i18n.js";
 export function posixDiscovery() {
   return `
   agentteam_probe_dir=$(mktemp -d "\${TMPDIR:-/tmp}/agentteam-probe.XXXXXXXX") || return 1
-  trap 'rm -f "$agentteam_probe_dir/result"; rmdir "$agentteam_probe_dir"' 0
+  agentteam_finish() {
+    agentteam_rc=$?
+    if [ -n "$agentteam_lock" ]; then rmdir "$agentteam_lock" 2>/dev/null || :; fi
+    rm -f "$agentteam_probe_dir/result"
+    rmdir "$agentteam_probe_dir" 2>/dev/null || :
+    if [ "$agentteam_rc" -ne 0 ]; then agentteam_report bind_shell_failed; fi
+    return "$agentteam_rc"
+  }
+  agentteam_lock=''
+  trap agentteam_finish 0
   agentteam_probe() {
     "$@" > "$agentteam_probe_dir/result" 2>&1 &
     agentteam_probe_pid=$!
@@ -125,6 +134,7 @@ exit "$code"
   mkdir -p "$agentteam_state" || return 1
   chmod 700 "$agentteam_state"
   if ! mkdir "$agentteam_state/launch.lock" 2>/dev/null; then echo '${tr("launcher.745c939f64")}' >&2; return 1; fi
+  agentteam_lock="$agentteam_state/launch.lock"
   # Stop only matching executors; neither the desktop client nor other devices match.
   ps -eo pid=,args= | while read -r agentteam_pid agentteam_command; do
     case "$agentteam_command " in *" exec-server --remote $agentteam_server --environment-id $agentteam_device "*)
@@ -134,18 +144,25 @@ exit "$code"
   if [ -f "$agentteam_state/worker.pid" ] && [ -f "$agentteam_state/worker.started" ]; then
     agentteam_old=$(cat "$agentteam_state/worker.pid")
     case "$agentteam_old" in ''|*[!0-9]*) ;; *)
-      if [ "$(ps -p "$agentteam_old" -o lstart= 2>/dev/null)" = "$(cat "$agentteam_state/worker.started")" ]; then kill "$agentteam_old" 2>/dev/null || true; fi;;
+      agentteam_started=$(cat "$agentteam_state/worker.started")
+      if [ "$agentteam_old" -gt 1 ] && [ -n "$agentteam_started" ] && [ "$(ps -p "$agentteam_old" -o lstart= 2>/dev/null)" = "$agentteam_started" ]; then
+        case "$(ps -p "$agentteam_old" -o args= 2>/dev/null)" in *"agentteam-worker $agentteam_state "*) kill "$agentteam_old" 2>/dev/null || true;; esac
+      fi;;
     esac
   fi
   rm -f "$agentteam_state/executor.pid" "$agentteam_state/executor.started"
-  printf '%s\n' ${q(data.device_token)} | nohup sh -c ${q(worker)} agentteam-worker "$agentteam_state" "$agentteam_codex" "$agentteam_server" "$agentteam_device" >/dev/null 2>&1 &
+  set -- sh
+  if [ "$(uname -s)" = Linux ] && command -v setsid >/dev/null 2>&1; then
+    set -- setsid sh
+  fi
+  printf '%s\n' ${q(data.device_token)} | nohup "$@" -c ${q(worker)} agentteam-worker "$agentteam_state" "$agentteam_codex" "$agentteam_server" "$agentteam_device" >/dev/null 2>&1 &
   agentteam_worker=$!
   agentteam_ready=0
   for agentteam_try in 1 2 3 4 5 6 7 8 9 10; do
     if [ -f "$agentteam_state/executor.pid" ]; then agentteam_ready=1; break; fi
     sleep 1
   done
-  rmdir "$agentteam_state/launch.lock"
+  rmdir "$agentteam_state/launch.lock" && agentteam_lock=''
   if [ "$agentteam_ready" -ne 1 ] || ! kill -0 "$(cat "$agentteam_state/executor.pid")" 2>/dev/null; then echo "${tr("launcher.28e5598065")} $agentteam_state/executor.log" >&2; return 1; fi
   printf '${tr("launcher.620a983484")}PID: %s\n${tr("launcher.2707bfd203")}: %s/executor.log\n${tr("launcher.3893060de8")}\n' "$(cat "$agentteam_state/executor.pid")" "$agentteam_state"
 `;

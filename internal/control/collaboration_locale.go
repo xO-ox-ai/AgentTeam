@@ -44,6 +44,15 @@ func (t *fixedTeam) localizedDefault(lang string) *fixedTeam {
 			if title := messages[key+"."+graph.Tasks[i].ID]; title != "" {
 				graph.Tasks[i].Title = title
 			}
+			if criteria := messages[key+".criteria."+graph.Tasks[i].ID]; criteria != "" {
+				graph.Tasks[i].Criteria = criteria
+			}
+		}
+		graph.Gates = slices.Clone(graph.Gates)
+		for i := range graph.Gates {
+			if title := messages[key+".gate."+graph.Gates[i].ID]; title != "" {
+				graph.Gates[i].Title = title
+			}
 		}
 		view.Workflow = &graph
 	}

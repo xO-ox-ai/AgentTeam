@@ -21,7 +21,7 @@ catch {
  $agentteamEncrypted=Join-Path $agentteamTemporary 'bootstrap.dpapi'
  $agentteamResult=Join-Path $agentteamTemporary 'result.json'
   Add-Type -AssemblyName System.Security
-  $agentteamBytes=[Text.Encoding]::UTF8.GetBytes((@{script=$agentteamBindingScript;config=$agentteamConfig;bundle=@{worker=$agentteamBundle.worker;desktop=$agentteamBundle.desktop};family=$agentteamFamily} | ConvertTo-Json -Compress))
+  $agentteamBytes=[Text.Encoding]::UTF8.GetBytes((@{script=$agentteamBindingScript;config=$agentteamConfig;bundle=@{launcher=$agentteamBundle.launcher;worker=$agentteamBundle.worker;desktop=$agentteamBundle.desktop};family=$agentteamFamily} | ConvertTo-Json -Compress))
   try{[IO.File]::WriteAllBytes($agentteamEncrypted,[Security.Cryptography.ProtectedData]::Protect($agentteamBytes,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))}finally{[Array]::Clear($agentteamBytes,0,$agentteamBytes.Length)}
   # The encoded command contains only a random file path and public package metadata; no bearer.
   $agentteamBootstrap=@'
@@ -47,9 +47,10 @@ Move-Item -LiteralPath ($result+'.tmp') -Destination $result -Force
 '@
   $agentteamBootstrap=$agentteamBootstrap.Replace('__ENCRYPTED__',("'"+$agentteamEncrypted.Replace("'","''")+"'")).Replace('__RESULT__',("'"+$agentteamResult.Replace("'","''")+"'"))
   $agentteamEncoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($agentteamBootstrap))
-  $agentteamPowerShell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-
-  Invoke-CommandInDesktopPackage -PackageFamilyName $agentteamFamily -AppId 'App' -Command $agentteamPowerShell -Args ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand '+$agentteamEncoded) -PreventBreakaway -ErrorAction Stop | Out-Null
+  $launcher=Join-Path $agentteamTemporary 'launch.js'
+  [IO.File]::WriteAllText($launcher,[string]$agentteamBundle.launcher,[Text.Encoding]::ASCII)
+  $hostPath=Join-Path $env:SystemRoot 'System32\wscript.exe'
+  Invoke-CommandInDesktopPackage -PackageFamilyName $agentteamFamily -AppId 'App' -Command $hostPath -Args ('//B //NoLogo "'+$launcher+'" -EncodedCommand '+$agentteamEncoded) -PreventBreakaway -ErrorAction Stop | Out-Null
   $agentteamTimeout=120
   if($agentteamConfig.recovery -eq $true){$agentteamTimeout=150}
   $agentteamDeadline=(Get-Date).AddSeconds($agentteamTimeout)
@@ -61,7 +62,7 @@ Move-Item -LiteralPath ($result+'.tmp') -Destination $result -Force
   if(-not $agentteamOutcome.ok){throw ('@@binding.c824efcae8@@'+$agentteamOutcome.error)}
 
  } finally {
-  foreach($name in @('bootstrap.dpapi','result.json','result.json.tmp')){Remove-Item -LiteralPath (Join-Path $agentteamTemporary $name) -Force -ErrorAction SilentlyContinue}
+  foreach($name in @('bootstrap.dpapi','launch.js','result.json','result.json.tmp')){Remove-Item -LiteralPath (Join-Path $agentteamTemporary $name) -Force -ErrorAction SilentlyContinue}
   if(Test-Path -LiteralPath $agentteamTemporary){[IO.Directory]::Delete($agentteamTemporary,$false)}
  }
 }

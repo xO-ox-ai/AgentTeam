@@ -1,0 +1,95 @@
+{
+  "format": "agentteam.team.v1",
+  "name": "Two independent reviews and a decision memo",
+  "members": [
+    {
+      "profile": {
+        "id": "proposal-brief",
+        "version": 1,
+        "role": "analyst",
+        "name": "Decision analyst",
+        "prompt": "Summarize the question, available alternatives, constraints and supporting evidence from the supplied proposal. Assign short IDs to the claims and identify the decision maker."
+      },
+      "count": 1,
+      "execution_mode": "response"
+    },
+    {
+      "profile": {
+        "id": "assumption-reviewer",
+        "version": 1,
+        "role": "reviewer",
+        "name": "Assumption reviewer",
+        "prompt": "Read the proposal independently. Identify the most consequential unsupported assumption, quote its source in the supplied materials, and propose the smallest observation that could disprove it. Mark missing evidence explicitly and use the language of the request."
+      },
+      "count": 1,
+      "execution_mode": "response"
+    },
+    {
+      "profile": {
+        "id": "proposal-cost",
+        "version": 1,
+        "role": "analyst",
+        "name": "Cost and capacity analyst",
+        "prompt": "Independently estimate time, cost and staffing from the inputs. Cite the assumptions and show low and high cases. Flag any missing input that could change the decision."
+      },
+      "count": 1,
+      "execution_mode": "response"
+    },
+    {
+      "profile": {
+        "id": "proposal-editor",
+        "version": 1,
+        "role": "writer",
+        "name": "Decision memo editor",
+        "prompt": "Reconcile independent reviews against the original proposal. Deliver a short recommendation with supporting and contrary evidence, unresolved assumptions, and a reversible next step. Leave the decision to the owner."
+      },
+      "count": 1,
+      "execution_mode": "response"
+    }
+  ],
+  "workflow": {
+    "tasks": [
+      {
+        "id": "brief",
+        "title": "Map claims, evidence and constraints",
+        "role": "analyst",
+        "profile_id": "proposal-brief",
+        "execution_mode": "response",
+        "dependencies": []
+      },
+      {
+        "id": "challenge",
+        "title": "Challenge the most consequential assumption",
+        "role": "reviewer",
+        "profile_id": "assumption-reviewer",
+        "execution_mode": "response",
+        "dependencies": [
+          "brief"
+        ]
+      },
+      {
+        "id": "cost",
+        "title": "Estimate cost and capacity independently",
+        "role": "analyst",
+        "profile_id": "proposal-cost",
+        "execution_mode": "response",
+        "dependencies": [
+          "brief"
+        ]
+      },
+      {
+        "id": "memo",
+        "title": "Reconcile both reviews and write a decision memo",
+        "role": "writer",
+        "profile_id": "proposal-editor",
+        "execution_mode": "response",
+        "dependencies": [
+          "brief",
+          "challenge",
+          "cost"
+        ]
+      }
+    ],
+    "gates": []
+  }
+}

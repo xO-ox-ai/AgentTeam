@@ -129,3 +129,60 @@ func (s *Store) planningTeamCatalog(run *collaborationRun) string {
 	}
 	return out.String()
 }
+
+// Save a single display preference. A stale tab cannot replace the entire
+// catalog. Hiding an item never removes a role from a workflow or saved run.
+func (s *Server) saveCatalogPreference(w http.ResponseWriter, r *http.Request, session browserSession) {
+	var input struct {
+		Kind       string `json:"kind"`
+		ID         string `json:"id"`
+		Preference string `json:"preference"`
+	}
+	if !decode(w, r, &input) {
+		return
+	}
+	if (input.Kind != "role" && input.Kind != "team") || input.ID == "" ||
+		(input.Preference != "" && input.Preference != "favorite" && input.Preference != "hidden") {
+		fail(w, 400, "Invalid catalog preference / 目录偏好无效")
+		return
+	}
+	s.store.mu.Lock()
+	defer s.store.mu.Unlock()
+	data := &s.store.data
+	_, roleExists := data.RoleTemplates[input.ID]
+	if input.Kind == "role" && !roleExists || input.Kind == "team" && s.store.fixedTeamByID(input.ID) == nil {
+		fail(w, 404, "Template not found / 模板不存在")
+		return
+	}
+	key := input.Kind + "/" + input.ID
+	old := data.CatalogPreferences[session.Group]
+	if old[key] != input.Preference {
+		if data.CatalogPreferences == nil {
+			data.CatalogPreferences = map[string]map[string]string{}
+		}
+		next := maps.Clone(old)
+		if input.Preference == "" {
+			delete(next, key)
+		} else {
+			if next == nil {
+				next = map[string]string{}
+			}
+			next[key] = input.Preference
+		}
+		if len(next) == 0 {
+			delete(data.CatalogPreferences, session.Group)
+		} else {
+			data.CatalogPreferences[session.Group] = next
+		}
+		if err := s.store.saveLocked(); err != nil {
+			if old == nil {
+				delete(data.CatalogPreferences, session.Group)
+			} else {
+				data.CatalogPreferences[session.Group] = old
+			}
+			fail(w, 500, "Cannot save preference / 目录偏好保存失败")
+			return
+		}
+	}
+	writeJSON(w, 200, input)
+}

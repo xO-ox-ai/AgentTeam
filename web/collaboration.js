@@ -1,3 +1,4 @@
+import { catalogBar, bindCatalog, preferenceActions, bindPreferences, favoritesFirst, previewSteps, matchesCatalog } from "./collaboration-catalog.js";
 import { requestID } from "./browser.js";
 import { tr } from "./i18n.js";
 
@@ -1625,6 +1626,7 @@ export function mountCollaboration({
         </div>
       </form>${afterForm}`;
     dialog.querySelector("form").settingsParent = parent;
+    dialog.scrollTop = 0;
     if (!dialog.open) dialog.showModal();
   }
 
@@ -1742,6 +1744,8 @@ export function mountCollaboration({
     const panel=form.querySelector("[data-community]");
     panel.hidden=false;
     const portable={...doc,format:"agentteam."+kind+".v1"};
+    // Model names and device installation identifiers belong to this deployment.
+    if (kind === "team") portable.members = doc.members.map(({model_selection, ...member}) => member);
     const body=JSON.stringify(portable,null,2);
     const url=new URL(communityRepo+"/issues/new");
     url.searchParams.set("title","[Community template] "+doc.name);
@@ -1773,31 +1777,85 @@ export function mountCollaboration({
     const dir=kind==="role"?"roles":"teams";
     const panel=form.querySelector("[data-community]");
     panel.hidden=false;
-    panel.textContent=tr("community.loading");
+    const loading = document.createTextNode(tr("community.loading"));
+    panel.replaceChildren(loading);
     try {
       const entries=await communityRequest(dir);
-      if(!form.isConnected)return;
-      const files=entries.filter(f=>f.type==="file"&&f.name.endsWith(".json")&&f.size<=512*1024);
-      panel.innerHTML=`<label>${tr("community.pick")}<select></select></label><pre data-preview></pre><button type="button" class="secondary" data-use-community>${tr("community.use")}</button>`;
-      const select=panel.querySelector("select"), preview=panel.querySelector("pre"), use=panel.querySelector("button");
-      for(const file of files)select.add(new Option(file.name.slice(0,-5),file.name));
-      if(!files.length){panel.textContent=tr("community.empty");return;}
+      if (!loading.isConnected) return;
+      const files = entries.filter(f => f.type === "file" && f.name.endsWith(".json") && f.size <= 512*1024);
+      if (!files.length) { panel.textContent = tr("community.empty"); return; }
+      panel.innerHTML = `<input type="search" data-community-query placeholder="${tr("browse.findCommunity")}" aria-label="${tr("browse.findCommunity")}">
+        <label>${tr("community.pick")}<select></select></label>
+        <div data-preview role="status"></div>
+        <div data-preview-steps></div>
+        <details data-community-prompts hidden><summary>${tr("browse.details")}</summary></details>
+        <details data-community-source hidden><summary>${tr("browse.source")}</summary><pre></pre></details>
+        <p class="fine">${tr("browse.review")}</p>
+        <button type="button" class="secondary" disabled data-use-community>${tr("community.use")}</button>`;
+      const select = panel.querySelector("select"), preview = panel.querySelector("[data-preview]");
+      const query = panel.querySelector("[data-community-query]"), use = panel.querySelector("[data-use-community]");
+      const steps = panel.querySelector("[data-preview-steps]"), prompts = panel.querySelector("[data-community-prompts]");
+      const source = panel.querySelector("[data-community-source]");
+      const cache = new Map();
+      let epoch = 0;
       async function show() {
-        const file=select.value;use.disabled=true;preview.textContent=tr("community.loading");
-        try{
-          const raw=await communityRequest(dir+"/"+encodeURIComponent(file),true);
-          if(select.value!==file||!select.isConnected)return;
-          if(new TextEncoder().encode(raw).length>512*1024)throw new Error(tr("collaboration.aeaf5c41ba"));
-          const doc=parseDocument(raw,"agentteam."+kind+".v1");
-          doc.format=kind==="team"?teamFormat:roleFormat;
-          preview.textContent=(doc.github_author ? "@"+doc.github_author+"\n\n" : "")+(kind==="role"?doc.name+"\n\n"+doc.prompt:JSON.stringify(doc,null,2));
-          use.disabled=false;
-          use.onclick=()=>applyImportedDocument(doc,kind==="team",form).catch(e=>editorError(e.message));
-        }catch(e){if(select.value===file)preview.textContent=e.message;}
+        const file = select.value, request = ++epoch;
+        use.disabled = true;
+        use.onclick = null;
+        prompts.hidden = source.hidden = true;
+        prompts.open = source.open = false;
+        steps.replaceChildren();
+        prompts.querySelectorAll("p").forEach(el => el.remove());
+        source.querySelector("pre").textContent = "";
+        if (!file) { preview.textContent = tr("browse.none"); return; }
+        preview.textContent = tr("community.loading");
+        try {
+          const raw = cache.get(file) ?? await communityRequest(dir + "/" + encodeURIComponent(file), true);
+          if (request !== epoch || !select.isConnected) return;
+          if (new TextEncoder().encode(raw).length > 512*1024) throw new Error(tr("collaboration.aeaf5c41ba"));
+          const doc = parseDocument(raw, "agentteam." + kind + ".v1");
+          doc.format = kind === "team" ? teamFormat : roleFormat;
+          if (typeof doc.name !== "string" || !doc.name.trim()) throw new Error(tr("collaboration.52ad76cb09"));
+          if (kind === "team") {
+            if (!Array.isArray(doc.members) || !doc.members.length || doc.members.length > 13 ||
+                doc.workflow && (!Array.isArray(doc.workflow.tasks) || doc.workflow.tasks.length > 12 || (doc.workflow.gates || []).length > 12)) {
+              throw new Error(tr("collaboration.52ad76cb09"));
+            }
+            steps.append(previewSteps(doc, true));
+            for (const {profile} of doc.members) {
+              const line = document.createElement("p");
+              line.textContent = profile.name + "\n" + profile.prompt;
+              prompts.append(line);
+            }
+            prompts.hidden = false;
+          } else if (!roleLabels.has(doc.role) || typeof doc.prompt !== "string" || !doc.prompt.trim()) {
+            throw new Error(tr("collaboration.52ad76cb09"));
+          }
+          cache.set(file, raw);
+          preview.textContent = doc.name + (doc.github_author ? " · @" + doc.github_author : "") +
+            (kind === "role" ? "\n\n" + doc.prompt : "");
+          source.querySelector("pre").textContent = raw;
+          source.hidden = use.disabled = false;
+          use.onclick = () => applyImportedDocument(doc, kind === "team", form).catch(e => editorError(e.message));
+        } catch(error) {
+          if (request === epoch && select.isConnected) preview.textContent = error.message;
+        }
       }
-      select.onchange=show;
-      await show();
-    }catch(e){panel.textContent=e.message;}
+      function filterFiles() {
+        const last = select.value;
+        const words = query.value.toLowerCase().trim().split(/\s+/);
+        const matches = files.filter(f => words.every(word => f.name.toLowerCase().includes(word)));
+        select.replaceChildren(...matches.map(f => new Option(f.name.slice(0,-5), f.name)));
+        if (matches.some(f => f.name === last)) select.value = last;
+        select.disabled = !matches.length;
+        if (!last || last !== select.value) void show();
+      }
+      query.onkeydown = e => { if (e.key === "Enter") e.preventDefault(); };
+      query.oninput = filterFiles;
+      select.onchange = show;
+      filterFiles();
+      panel.scrollIntoView({block:"nearest"});
+    } catch(error) { if (loading.isConnected) panel.textContent = error.message; }
   }
 
   async function applyImportedDocument(doc, team, form) {
@@ -1831,15 +1889,37 @@ export function mountCollaboration({
 
   function showTeams(settings) {
     availableTeams = settings.teams || [];
-    editor("fixed-teams", tr("collaboration.8845ebefcc"), `<label class="template-owner-filter"><input type="checkbox" name="myTeams" ${onlyMyTeams ? "checked" : ""}>${tr("collaboration.5014345a8d")}</label>
+    editor("fixed-teams", tr("collaboration.8845ebefcc"), `${catalogBar("team")}<label class="template-owner-filter"><input type="checkbox" name="myTeams" ${onlyMyTeams ? "checked" : ""}>${tr("collaboration.5014345a8d")}</label>
       <label>${tr("team.manageTemplate")}<select name="team"></select></label><p class="fine" data-team-filter-note hidden></p>
-      <div class="team-preview" data-team-preview></div><div class="fine" data-team-flow-preview></div><section data-flow-preview></section>
+      <div data-team-detail>
+        <div class="catalog-team-actions">
+          <div data-team-preferences></div>
+          <button class="primary" type="button" data-start-team>${tr("browse.launch")}</button>
+        </div>
+        <div data-team-steps></div>
+        <details class="catalog-members">
+          <summary>${tr("browse.members")}</summary>
+          <div class="team-preview" data-team-preview></div><div class="fine" data-team-flow-preview></div>
+        </details>
+        <section data-flow-preview></section>
+      </div>
+      <div class="team-settings-actions"><button type="button" class="secondary" data-action="new-team">${tr("collaboration.60f98341da")}</button><button type="button" class="secondary" data-edit-team>${tr("collaboration.a8cc2c5d31")}</button><button type="button" class="secondary" data-export-team>${tr("collaboration.76420433f2")} JSON</button><button type="button" class="secondary" data-share-team>${tr("community.share")}</button></div>
       ${trialPicker()}
-      <div class="team-settings-actions"><button type="button" class="secondary" data-action="new-team">${tr("collaboration.60f98341da")}</button><button type="button" class="secondary" data-edit-team>${tr("collaboration.a8cc2c5d31")}</button><button type="button" class="secondary" data-export-team>${tr("collaboration.76420433f2")} JSON</button><button type="button" class="secondary" data-share-team>${tr("community.share")}</button></div>${jsonTools("team")}`);
+      ${jsonTools("team")}`);
     const form = dialog.querySelector("form");
     bindJsonImport(form);
     const preview = () => {
       const team = settings.teams.find(t => t.id === form.elements.team.value);
+      form.querySelector("[data-team-detail]").hidden = !team;
+      form.querySelector("[data-team-preferences]").innerHTML = team ? preferenceActions(team) : "";
+      const steps = form.querySelector("[data-team-steps]");
+      steps.replaceChildren();
+      if (team) steps.append(previewSteps(team, true));
+      const start = form.querySelector("[data-start-team]");
+      start.textContent = tr(online().length ? "browse.launch" : "browse.pool");
+      start.title = online().length ? "" : tr("browse.needDevice");
+      start.disabled = !team || !!pendingCreate?.uncertain;
+      start.onclick = () => openCreate(team.id);
         const edit=form.querySelector("[data-edit-team]"), exp=form.querySelector("[data-export-team]");
         edit.disabled=exp.disabled=!team;
         edit.textContent=team && !team.can_edit ? tr("collaboration.d34d1a2050") : tr("collaboration.a8cc2c5d31");
@@ -1850,17 +1930,17 @@ export function mountCollaboration({
         flow.innerHTML = team ? `<p>${team.allow_additional_roles ? tr("collaboration.ea6c57190c") : tr("collaboration.014f87a6e3")} · ${tr("collaboration.662cb9ca5c")} ${team.failure_retries || 0} ${tr("collaboration.172fb7e67b")} · ${tr("collaboration.3f94ca9bc1")} ${team.task_timeout_minutes || 120} ${tr("collaboration.bd957bc497")}</p>` : "";
       form.querySelector("[data-team-preview]").innerHTML = (team?.members || []).map(m =>
         `<article>${teamPortrait(m.profile.id)}<div><strong>${escapeHTML(teamPreviewName(m.profile))}</strong>
-          <small>v${m.profile.version} · ${m.profile.role === "coordinator" ? tr("collaboration.e13877e3ee") : m.count ? m.count + tr("collaboration.d63842643d") : tr("collaboration.613dd2498d")}</small>
+          <small>v${m.profile.version} · ${m.profile.role === "coordinator" ? tr("collaboration.e13877e3ee") : m.count ? (team.workflow ? tr("browse.stepsForRole").replace("{n}",m.count) : m.count + tr("collaboration.d63842643d")) : tr("collaboration.613dd2498d")}</small>
           <small>${escapeHTML(executionModes.get(m.execution_mode || ""))} · ${escapeHTML(m.model_selection?.model || tr("collaboration.3b62bfcfdf"))} ${escapeHTML(m.model_selection?.effort || "")}</small></div></article>`).join("");
       const names = new Map((team?.members || []).map(m => [m.profile.id,teamPreviewName(m.profile)]));
       showFlowDiagram(form,team?.workflow,names);
       paintTeamPortraits(form.querySelector("[data-team-preview]"));
     };
-    const updateOptions = () => {
+    const updateOptions = bindCatalog(form, "team", matches => {
       const picker = form.elements.team;
       const current = picker.value;
-      const teams = settings.teams.filter(t => !onlyMyTeams || t.builtin || t.can_edit);
-      picker.innerHTML = teams.map(t => option(t.id, teamLabel(t), current)).join("");
+      const teams = settings.teams.filter(t => (!onlyMyTeams || t.builtin || t.can_edit) && matches(t)).sort(favoritesFirst);
+      picker.innerHTML = teams.map(t => option(t.id, (t.preference === "favorite" ? "★ " : "") + teamLabel(t), current)).join("");
       picker.disabled = !teams.length;
       const note = form.querySelector("[data-team-filter-note]");
       note.hidden = !!teams.length;
@@ -1868,13 +1948,14 @@ export function mountCollaboration({
       const trial = form.querySelector("[data-trial]");
       if (trial) trial.disabled = !teams.length;
       preview();
-    };
+      return teams.length;
+    });
+    bindPreferences(form, "team", () => settings.teams.find(t => t.id === form.elements.team.value), api, updateOptions, editorError);
     form.elements.team.onchange = preview;
     form.elements.myTeams.onchange=()=>{
       onlyMyTeams=form.elements.myTeams.checked;
       updateOptions();
     };
-    updateOptions();
   }
 
   function showFlowDiagram(form, graph, names, selectStep, selected) {
@@ -2376,15 +2457,30 @@ export function mountCollaboration({
       if (!versions.length && !t.mine) return "";
       const p = t.builtin ? t.versions[0] : versions.at(-1) || t.versions.at(-1);
       const button = (action, label, version = "") => `<button type="button" class="secondary" data-action="${action}" data-profile-id="${escapeHTML(t.id)}" data-version="${version}">${label}</button>`;
-      return `<section class="role-template-card">
+      return `<section class="role-template-card" data-catalog-id="${escapeHTML(t.id)}">
         <header class="role-profile"><canvas width="128" height="80" data-portrait="${escapeHTML(t.id)}" aria-hidden="true"></canvas><div><h3>${escapeHTML(p.name)}${t.id === "custom" ? tr("collaboration.cb1e6a04e1") : ""}</h3>${t.id === "custom" ? ("<p class=\"fine\">"+tr("collaboration.61e3a33de4")+"</p>") : ""}<p class="fine">${roleLabels.get(t.role)}${tr("collaboration.7538f659fa")} · v${p.version} · ${t.builtin ? tr("collaboration.89e7b08810") : t.locked ? tr("collaboration.56cee90958") : tr("collaboration.f558463f1f")} · ${escapeHTML(roleCreator(t))}</p></div></header>
+        ${preferenceActions(t)}
         <p class="role-prompt">${escapeHTML(p.prompt)}</p>
         <details><summary>${tr("collaboration.4c937b2665")}${versions.length}）</summary>${[...versions].reverse().map(v =>
           `<article class="role-version"><p><strong>v${v.version} · ${escapeHTML(v.name)}</strong> · ${escapeHTML(versionCreator(t,v))} ${t.my_versions?.includes(v.version) ? button("share-role",tr("community.share"),v.version) : ""}</p><p class="role-prompt">${escapeHTML(v.prompt)}</p><small>${t.builtin && v.version === 1 ? tr("collaboration.6b98f0bb98") : v.locked ? tr("collaboration.6145d49563") : tr("collaboration.778616c66a")}</small>${isAdmin() && (t.mine || t.builtin) && !(t.builtin && v.version === 1) ? `<div class="collaboration-actions">${button("lock-role",v.locked ? tr("collaboration.e7e675f239") : tr("collaboration.afbec5cb07"),v.version)}${button("delete-role",tr("collaboration.885b729091"),v.version)}</div>` : ""}</article>`).join("")}</details>
         <div class="collaboration-actions">${button("export-role",tr("collaboration.fb48367b48"),p.version)}${t.builtin ? button("add-role-version",tr("collaboration.38d43b165d")) + button("copy-role",tr("collaboration.670d440331"),p.version) : t.mine ? button("edit-role",tr("collaboration.0518365699"),p.version) : button("copy-role",tr("collaboration.670d440331"),p.version)}${isAdmin() && t.mine && !t.builtin ? button("lock-role",t.locked ? tr("collaboration.70fba17fff") : tr("collaboration.ff9872a023")) + button("delete-role",tr("app.2f9daa8289")) : ""}</div></section>`;
     }).join("");
-    editor("role-manager",tr("collaboration.514a417583"),`<label class="template-owner-filter"><input type="checkbox" name="myRoles" ${onlyMyRoles ? "checked" : ""}>${tr("collaboration.7109469938")}</label><button type="button" class="primary" data-action="new-role">${tr("collaboration.e30a0989d0")}</button>${jsonTools("role")}<div class="role-directory">${cards || ("<p class=\"fine\">"+tr("collaboration.792031a171")+"</p>")}</div>`);
+    editor("role-manager",tr("collaboration.514a417583"),`${catalogBar("role")}<label class="template-owner-filter"><input type="checkbox" name="myRoles" ${onlyMyRoles ? "checked" : ""}>${tr("collaboration.7109469938")}</label><button type="button" class="primary" data-action="new-role">${tr("collaboration.e30a0989d0")}</button>${jsonTools("role")}<div class="role-directory">${cards || ("<p class=\"fine\">"+tr("collaboration.792031a171")+"</p>")}</div>`);
     const form=dialog.querySelector("form");
+    const directory = form.querySelector(".role-directory");
+    const sections = [...directory.querySelectorAll("[data-catalog-id]")];
+    const item = card => catalog[card.dataset.catalogId];
+    const refresh = bindCatalog(form, "role", matches => {
+      let visible = 0;
+      for (const card of [...sections].sort((a,b) => favoritesFirst(item(a),item(b)))) {
+        card.hidden = !matches(item(card));
+        if (!card.hidden) visible++;
+        directory.append(card);
+      }
+      directory.hidden = !visible;
+      return visible;
+    });
+    bindPreferences(form, "role", b => item(b.closest("[data-catalog-id]")), api, refresh, editorError);
     for(const canvas of form.querySelectorAll("canvas[data-portrait]")){
       const template=catalog[canvas.dataset.portrait];
       paintCollaborationPortrait(canvas, template.id===template.role ? template.role : collaborationRoomStyle(template.id), template.id);
@@ -2470,15 +2566,22 @@ export function mountCollaboration({
       const leader = slot.querySelector("[data-coordinator-role]");
       function showTeam() {
         const team = settings.teams.find(t => t.id === picker.value);
+        roster.dataset.team = team?.id || "";
         additional.disabled = !team;
         additional.checked = !!team?.allow_additional_roles;
         roster.textContent = team?.members.map(m => teamPreviewName(m.profile) + (m.assistant_cli ? " · "+m.assistant_cli+" · "+(pooled().filter(d=>d.assistant_cli===m.assistant_cli).map(d=>d.name).join(", ") || tr("ops.missing")) : "") + " × " + (m.count || tr("app.7eb336e42c"))).join("、") || "";
+        if (team) roster.append(previewSteps(team));
         slot.closest("details").hidden = !!team;
       }
       function filterTemplates(selectedTeam) {
-        const teams = settings.teams.filter(t => !mine.checked || t.builtin || t.can_edit);
+        const teams = settings.teams.filter(t => t.id === selectedTeam ||
+          (t.preference !== "hidden" && (!mine.checked || t.builtin || t.can_edit))).sort(favoritesFirst);
         picker.innerHTML = option("", tr("collaboration.491c7d1cc6"), selectedTeam) +
-          teams.map(t => option(t.id, teamLabel(t), selectedTeam)).join("");
+          teams.map(t => option(t.id, (t.preference === "favorite" ? "★ " : "") + teamLabel(t), selectedTeam)).join("");
+        if (selectedTeam && !teams.some(t => t.id === selectedTeam)) {
+          picker.add(new Option(tr("browse.missing"), selectedTeam, true, true));
+          picker.setCustomValidity(tr("browse.missing"));
+        }
         const previousLeader = leader?.value;
         const visibleLeaders = coordinators.filter(t => !mine.checked || t.builtin || t.mine || t.my_versions?.length);
         if (leader) {
@@ -2503,13 +2606,33 @@ export function mountCollaboration({
           }
         }
         form.querySelector("[data-create-empty]").hidden = !!visible;
-        const sameTeam = selectedTeam && picker.value === selectedTeam;
+        const sameTeam = selectedTeam && selectedTeam === roster.dataset.team;
         const wasChecked = additional.checked;
         showTeam();
         if (sameTeam) additional.checked = wasChecked;
       }
-      mine.onchange = () => filterTemplates(picker.value);
-      picker.onchange = showTeam;
+      const refreshTeams = bindCatalog(form, "team", matches => {
+        const list = form.querySelector("[data-team-results]");
+        const choices = settings.teams.filter(t => (!mine.checked || t.builtin || t.can_edit) && matches(t)).sort(favoritesFirst);
+        list.replaceChildren();
+        for (const team of choices) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "secondary";
+          b.textContent = (team.preference === "favorite" ? "★ " : "") + teamLabel(team);
+          b.onclick = () => {
+            if (pendingCreate?.uncertain) return;
+            picker.setCustomValidity("");
+            filterTemplates(team.id);
+            list.closest("details").open = false;
+            picker.focus();
+          };
+          list.append(b);
+        }
+        return choices.length;
+      });
+      mine.onchange = () => { filterTemplates(picker.value); refreshTeams(); };
+      picker.onchange = () => { picker.setCustomValidity(""); showTeam(); };
       filterTemplates(saved?.team_id || "");
       showTeam();
       if (saved?.team_id && saved.allow_additional_roles != null) additional.checked = saved.allow_additional_roles;
@@ -2519,13 +2642,13 @@ export function mountCollaboration({
     }
   }
 
-  function openCreate() {
+  function openCreate(selectedTeam = "") {
     const choices = online();
     if (!choices.length && !pendingCreate?.uncertain) {
       openPool();
       return;
     }
-    const saved = pendingCreate?.body;
+    const saved = pendingCreate?.body || (selectedTeam ? {team_id:selectedTeam} : undefined);
     const accessMode = saved?.access_mode || fullAccess;
     const previouslySelected = pendingCreate?.uncertain || choices.some(({ id }) => id === saved?.device_id);
     const preferred = choices.find((device) => accessMode !== fullAccess || !lacksFullAccess(device));
@@ -2540,6 +2663,9 @@ export function mountCollaboration({
       <label>${tr("collaboration.99ea8470fa")}<input name="title" required maxlength="80" value="${escapeHTML(saved?.title)}" placeholder="${tr("collaboration.b8a882abac")}"></label>
       <label>${tr("collaboration.954dac7b50")}<textarea name="goal" required rows="4" maxlength="4000">${escapeHTML(saved?.goal)}</textarea></label>
       <label>${tr("collaboration.8845ebefcc")}<select name="team_id">${option("", tr("collaboration.491c7d1cc6"), "")}</select></label>
+      <details class="catalog-find"><summary>${tr("browse.findTemplate")}</summary>${catalogBar("team")}
+        <div class="catalog-choices" data-team-results></div>
+      </details>
       <label class="template-owner-filter"><input type="checkbox" data-create-additional disabled>${tr("collaboration.c627fb312d")}</label>
       <label class="template-owner-filter"><input type="checkbox" data-create-mine>${tr("team.mineInCreate")}</label>
       <div class="fine" data-create-roster></div>

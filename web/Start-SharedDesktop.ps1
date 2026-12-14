@@ -17,19 +17,35 @@ if (-not $CodexPath) {
 if (-not $CodexPath -or -not (Test-Path -LiteralPath $CodexPath -PathType Leaf)) { throw '@@binding.c464eeed06@@' }
 $CodexPath=(Resolve-Path -LiteralPath $CodexPath).Path
 $appDirectory=Split-Path (Split-Path $CodexPath -Parent) -Parent
-if (-not $DesktopExecutable) {
+if (-not $DesktopExecutable -and (Split-Path (Split-Path $CodexPath -Parent) -Leaf) -ne 'resources') { $PrepareOnly=$true }
+if ($PrepareOnly) { $desktopPaths=@() }
+elseif (-not $DesktopExecutable) {
   $DesktopExecutable=Join-Path $appDirectory 'ChatGPT.exe'
   if (-not (Test-Path -LiteralPath $DesktopExecutable)) { $DesktopExecutable=Join-Path $appDirectory 'Codex.exe' }
   $desktopPaths=@((Join-Path $appDirectory 'ChatGPT.exe'),(Join-Path $appDirectory 'Codex.exe'))
 } else { $desktopPaths=@($DesktopExecutable) }
-if (-not (Test-Path -LiteralPath $DesktopExecutable -PathType Leaf)) { $PrepareOnly=$true }
-$savedPreference=$ErrorActionPreference
-try {
-  $ErrorActionPreference='Continue'
-  $version=(& $CodexPath --version 2>&1 | Out-String).Trim();$versionExit=$LASTEXITCODE
-  $help=& $CodexPath app-server --help 2>&1 | Out-String;$helpExit=$LASTEXITCODE
-} finally { $ErrorActionPreference=$savedPreference }
-if ($versionExit -ne 0 -or $version -notmatch 'codex-cli' -or $helpExit -ne 0 -or $help -notmatch '\-\-listen') {
+# A standalone CLI can use a local app-server without starting or managing desktop shortcuts.
+if (-not $DesktopExecutable -or -not (Test-Path -LiteralPath $DesktopExecutable -PathType Leaf)) { $PrepareOnly=$true }
+function Invoke-DesktopProbe([string]$arguments) {
+  $start=New-Object Diagnostics.ProcessStartInfo
+  $start.FileName=$CodexPath
+  $start.Arguments=$arguments
+  $start.UseShellExecute=$false
+  $start.CreateNoWindow=$true
+  $start.RedirectStandardOutput=$true
+  $start.RedirectStandardError=$true
+  $process=[Diagnostics.Process]::Start($start)
+  try {
+    $stdout=$process.StandardOutput.ReadToEndAsync()
+    $stderr=$process.StandardError.ReadToEndAsync()
+    if (-not $process.WaitForExit(10000)) { $process.Kill();return '' }
+    if ($process.ExitCode -ne 0) { return '' }
+    return ($stdout.Result+[Environment]::NewLine+$stderr.Result).Trim()
+  } finally { $process.Dispose() }
+}
+$version=Invoke-DesktopProbe '--version'
+$help=Invoke-DesktopProbe 'app-server --help'
+if ($version -notmatch 'codex-cli' -or $help -notmatch '\-\-listen') {
   throw '@@binding.a635f04ea4@@'
 }
 $root=Join-Path $env:LOCALAPPDATA 'AgentTeam'
@@ -82,6 +98,7 @@ function Get-RecordedEntry($snapshot,[string]$processID,[string]$started,[string
     if ($live -and $live.StartTime.ToUniversalTime().Ticks.ToString() -eq $started) { return $entry }
   }
 }
+$existingDesktops=@()
 $openNewDesktop=$false
 if($ReconnectOnly -and -not $PrepareOnly){
  $existingDesktops=@(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.ExecutablePath -and $desktopPaths -contains $_.ExecutablePath })
@@ -91,8 +108,8 @@ if($ReconnectOnly -and -not $PrepareOnly){
   if(-not $known -or $known.StartTime.ToUniversalTime().Ticks.ToString() -ne $previous.desktop_started){throw '@@binding.1b3069d02e@@'}
  }else{if(-not $StartIfClosed){return};$openNewDesktop=$true}
 }
+$userSID=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 if ($repair) {
-  $userSID=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
   $sessionID=(Get-Process -Id $PID -ErrorAction Stop).SessionId
   $snapshot=@(Get-CimInstance Win32_Process -Filter ('SessionId='+$sessionID) -ErrorAction Stop)
   $desktopProcesses=@($snapshot | Where-Object { $_.ExecutablePath -and $desktopPaths -contains $_.ExecutablePath })
@@ -166,6 +183,10 @@ if ($listener.Count -gt 0) {
     $expected='(?:^|\s)"?app-server"?\s+"?--listen"?\s+"?'+[regex]::Escape($listen)+'(?=["\s]|$)'
     $owned=$entries.Count -gt 0 -and @($entries | Where-Object { $_.ExecutablePath -ne $CodexPath -or $_.CommandLine -notmatch $expected }).Count -eq 0
     if ($owned) {
+      $known=Get-RecordedEntry $entries $previous.app_server_pid $previous.app_server_started @($CodexPath)
+      if (-not $known -or [bool]$previous.cli_only -ne [bool]$PrepareOnly) { $owned=$false }
+    }
+    if ($owned) {
       if (Test-OfficialEndpoint) { $reuse=$true }
       elseif ($ReconnectOnly) { throw '@@binding.abf3b8fe72@@' }
     }
@@ -185,7 +206,7 @@ $previousSocketEnv=$env:CODEX_APP_SERVER_WS_URL
 $previousForceCLI=$env:CODEX_APP_SERVER_FORCE_CLI
 try {
 if (-not $reuse) {
-  $created=Start-Process -FilePath $CodexPath -ArgumentList @('app-server','--listen',$listen) -WorkingDirectory (Split-Path $CodexPath -Parent) -WindowStyle Hidden -RedirectStandardOutput (Join-Path $root 'app-server.stdout.log') -RedirectStandardError (Join-Path $root 'app-server.stderr.log') -PassThru
+  $created=Start-Process -FilePath $CodexPath -ArgumentList @('app-server','--listen',$listen) -WorkingDirectory (Split-Path $CodexPath -Parent) -NoNewWindow -RedirectStandardOutput (Join-Path $root 'app-server.stdout.log') -RedirectStandardError (Join-Path $root 'app-server.stderr.log') -PassThru
   $ready=$false
   for ($attempt=0;$attempt -lt 10 -and -not $created.HasExited;$attempt++) {
     if ((Test-OfficialEndpoint) -and -not $created.HasExited) {
@@ -199,7 +220,7 @@ if (-not $reuse) {
   }
 }
 $record=@{cli_only=[bool]$PrepareOnly;url=$url;codex_path=$CodexPath;version=$version}
-if($ReconnectOnly -and $previous -and -not $openNewDesktop){$record.desktop_pid=$previous.desktop_pid;$record.desktop_started=$previous.desktop_started}
+if($ReconnectOnly -and -not $PrepareOnly -and $previous -and -not $openNewDesktop){$record.desktop_pid=$previous.desktop_pid;$record.desktop_started=$previous.desktop_started}
 if ($created) { $record.app_server_pid=$created.Id;$record.app_server_started=$created.StartTime.ToUniversalTime().Ticks.ToString() }
 elseif ($previous) { $record.app_server_pid=$previous.app_server_pid;$record.app_server_started=$previous.app_server_started }
 $env:CODEX_APP_SERVER_WS_URL=$url

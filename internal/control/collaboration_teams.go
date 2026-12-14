@@ -25,6 +25,7 @@ type fixedTeam struct {
 	GitHubAuthor         string             `json:"github_author,omitempty"`
 	Builtin              bool               `json:"builtin,omitempty"`
 	AllowAdditionalRoles bool               `json:"allow_additional_roles,omitempty"`
+	Preference           string             `json:"preference,omitempty"`
 	CanEdit              bool               `json:"can_edit,omitempty"`
 	BaseName             string             `json:"base_name,omitempty"`
 	Author               string             `json:"author,omitempty"`
@@ -85,6 +86,12 @@ func (s *Server) fixedTeams(w http.ResponseWriter, r *http.Request, session brow
 		sort.Slice(teams, func(i, j int) bool { return teams[i].CreatedAt.After(teams[j].CreatedAt) })
 		for _, team := range s.store.builtinTeams {
 			teams = append(teams, team.localizedDefault(l10n.Language(r)))
+		}
+		for i, t := range teams {
+			// Never attach an account preference to a shared template or run snapshot.
+			view := *t
+			view.Preference = data.CatalogPreferences[session.Group]["team/"+t.ID]
+			teams[i] = &view
 		}
 		writeJSON(w, 200, map[string]any{"teams": teams, "selected": data.SelectedTeams[session.Group]})
 		return

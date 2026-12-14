@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Resume,[switch]$OpenDesktop,[switch]$Disable,[switch]$RestoreShortcuts)
+param([switch]$Resume,[switch]$OpenDesktop,[switch]$Disable,[switch]$RestoreShortcuts,[string]$BootstrapMap)
 function Start-LegacyRegistry([string]$server,[string]$device,[string]$credential){
  Add-Type -AssemblyName System.Net.Http
  if(-not ('AgentTeamLegacyRegistry' -as [type])){
@@ -113,8 +113,10 @@ function Write-Log([string]$line){
 }
 function Save-State{$record | ConvertTo-Json -Compress | Set-Content -LiteralPath ($stateFile+'.tmp') -Encoding UTF8;Move-Item -LiteralPath ($stateFile+'.tmp') -Destination $stateFile -Force}
 function Quote-Argument([string]$value){return '"'+[regex]::Replace([regex]::Replace($value,'(\\*)"','$1$1\"'),'(\\+)$','$1$1')+'"'}
-function Invoke-Shared([bool]$reconnect,[bool]$open){
+# Include pairing request
+function Invoke-Shared([bool]$reconnect,[bool]$open,[bool]$cliOnly=$false){
  $sharedArguments=@{CodexPath=$payload.codex};if($reconnect){$sharedArguments.ReconnectOnly=$true};if($open){$sharedArguments.StartIfClosed=$true}
+ if($cliOnly){$sharedArguments.PrepareOnly=$true}
  & (Join-Path $directory 'shared-desktop.ps1') @sharedArguments *>&1 | ForEach-Object{Write-Log $_.ToString()}
 }
 function Invoke-AgentTeamProbe([string]$file,[string[]]$probeArguments){
@@ -122,7 +124,7 @@ function Invoke-AgentTeamProbe([string]$file,[string[]]$probeArguments){
  try{
   $start=New-Object Diagnostics.ProcessStartInfo
   $start.FileName=$file;$start.Arguments=($probeArguments | ForEach-Object{Quote-Argument $_}) -join ' '
-  if([IO.Path]::GetExtension($file) -eq '.cmd'){$start.FileName=$env:ComSpec;$start.Arguments='/d /s /c "'+(Quote-Argument $file)+' '+$start.Arguments+'"'}
+  if([IO.Path]::GetExtension($file) -in @('.cmd','.bat')){$start.FileName=$env:ComSpec;$start.Arguments='/d /s /c "'+(Quote-Argument $file)+' '+$start.Arguments+'"'}
   elseif([IO.Path]::GetExtension($file) -eq '.ps1'){$start.FileName=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe';$start.Arguments='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File '+(Quote-Argument $file)+' '+$start.Arguments}
   $start.WorkingDirectory=Split-Path $file -Parent;$start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.RedirectStandardOutput=$true;$start.RedirectStandardError=$true
   $process=New-Object Diagnostics.Process;$process.StartInfo=$start
@@ -149,7 +151,7 @@ function Test-RegistrationMode{
   throw '@@binding.3bf17552b6@@'
  }
  $help=Invoke-AgentTeamProbe $payload.codex @('exec-server','--help')
- if(-not $help.ok -or $help.text -notmatch '--remote'){throw '@@binding.f47214d01a@@'}
+ if(-not $help.ok -or $help.text -notmatch '--remote' -or $help.text -notmatch '--environment-id'){throw '@@binding.f47214d01a@@'}
  $mode='stdin'
  if($help.text -notmatch '--registration-bearer-stdin'){
   if($version.text.Trim() -notmatch '^codex-cli (?:0\.159\.2|0\.161\.0)(?:\s|$)' -or $help.text -notmatch '--environment-id'){throw '@@binding.1c6d3b86af@@'}
@@ -160,7 +162,7 @@ function Test-RegistrationMode{
 }
 function Resolve-SelectedCodex{
  # Older bindings omitted the family. Recover it only from the selected official package path.
- if(-not $payload.package_family){
+ if(-not $payload.package_family -and $payload.codex -match '\\app\\resources\\codex\.exe$'){
   $installation=Split-Path (Split-Path (Split-Path $payload.codex -Parent) -Parent) -Parent
   if((Split-Path $installation -Leaf) -match '^OpenAI\.Codex_[0-9.]+_(?:x64|x86|arm64|neutral)__2p2nqsd0c76g0$'){
    $registered=Get-AppxPackage -Name 'OpenAI.Codex' | Where-Object{$_.PackageFamilyName -eq 'OpenAI.Codex_2p2nqsd0c76g0' -and (Split-Path $_.InstallLocation -Parent) -eq (Split-Path $installation -Parent)}
@@ -203,7 +205,24 @@ function Test-SharedDesktopExited{
   return (-not $desktop -or $desktop.StartTime.ToUniversalTime().Ticks.ToString() -ne $saved.desktop_started)
  }catch{return $false}
 }
-function Stop-StaleSharedRuntime{
+function Test-StandaloneRuntime{
+ try{
+  $metadata=Get-Content -LiteralPath (Join-Path $ownerRoot 'app-server.json') -Raw -ErrorAction Stop | ConvertFrom-Json
+  return ($metadata.cli_only -eq $true -and $metadata.codex_path -eq $payload.codex -and -not $metadata.desktop_pid)
+ }catch{return $false}
+}
+function Restore-StandaloneRuntime{
+ # Serialize recovery with enrollment. Recheck both ownership and mode while holding the lock.
+ $taken=$false
+ try{
+  try{$taken=$enrollmentMutex.WaitOne(0)}catch [Threading.AbandonedMutexException]{$taken=$true}
+  if(-not $taken -or -not (Owns-Connection) -or -not (Test-StandaloneRuntime)){return $false}
+  if(-not (Test-DesktopIdentity)){Invoke-Shared $true $false $true}
+  return (Test-DesktopIdentity)
+ }catch{Write-Log $_.Exception.Message;return $false}
+ finally{if($taken){$enrollmentMutex.ReleaseMutex()}}
+}
+function Stop-StaleSharedRuntime([switch]$ReleaseCLI){
  # Share the launcher's gate; never stop a replacement runtime or a live shared desktop.
  $gate=New-Object Threading.Mutex($false,('Local\AgentTeam-Desktop-'+$enrollmentHash));$held=$false
  try{
@@ -212,9 +231,14 @@ function Stop-StaleSharedRuntime{
   $file=Join-Path $ownerRoot 'app-server.json'
   if(-not (Test-Path -LiteralPath $file)){return}
   $saved=Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
-  if(-not $saved.desktop_pid -or -not $saved.desktop_started -or -not $saved.app_server_pid -or -not $saved.app_server_started){return}
-  $desktop=Get-Process -Id ([int]$saved.desktop_pid) -ErrorAction SilentlyContinue
-  if($desktop -and $desktop.StartTime.ToUniversalTime().Ticks.ToString() -eq $saved.desktop_started){return}
+  if(-not $saved.app_server_pid -or -not $saved.app_server_started){return}
+  if($saved.cli_only){
+   if(-not $ReleaseCLI -or $saved.desktop_pid -or $saved.codex_path -ne $payload.codex){return}
+  }else{
+   if(-not $saved.desktop_pid -or -not $saved.desktop_started){return}
+   $desktop=Get-Process -Id ([int]$saved.desktop_pid) -ErrorAction SilentlyContinue
+   if($desktop -and $desktop.StartTime.ToUniversalTime().Ticks.ToString() -eq $saved.desktop_started){return}
+  }
   $runtime=Get-Process -Id ([int]$saved.app_server_pid) -ErrorAction SilentlyContinue
   if(-not $runtime -or $runtime.StartTime.ToUniversalTime().Ticks.ToString() -ne $saved.app_server_started -or $runtime.Path -ne $saved.codex_path){return}
   $url=[Uri]$saved.url
@@ -223,7 +247,8 @@ function Stop-StaleSharedRuntime{
   $listen=$url.GetLeftPart([UriPartial]::Authority)
   if($entry.ExecutablePath -ne $saved.codex_path -or $entry.CommandLine -notmatch ('(?:^|\s)"?app-server"?\s+"?--listen"?\s+"?'+[regex]::Escape($listen)+'(?=["\s]|$)')){return}
   # Capture descendants before the parent exits; verify every PID again before stopping it.
-  $snapshot=@(Get-CimInstance Win32_Process -ErrorAction Stop)
+  $snapshot=@()
+  if(-not $saved.cli_only){$snapshot=@(Get-CimInstance Win32_Process -ErrorAction Stop)}
   $ids=@{};$ids[$runtime.Id]=$true
   do{
    $added=$false
@@ -233,6 +258,11 @@ function Stop-StaleSharedRuntime{
    }
   }while($added)
   $runtime.Kill();if(-not $runtime.WaitForExit(5000)){throw '@@binding.c4f94e2638@@'}
+  if($saved.cli_only){
+   # A standalone binary may live next to unrelated tools. Do not stop its descendants.
+   Write-Log ('Released standalone app-server; PID='+$runtime.Id)
+   return
+  }
   $base=Split-Path (Split-Path $saved.codex_path -Parent) -Parent
   foreach($item in $snapshot){
    if(-not $ids.ContainsKey([int]$item.ProcessId) -or -not $item.ExecutablePath -or
@@ -269,8 +299,8 @@ function Test-AgentTeamPackagePath([string]$file){
   $escaped=$file.Replace("'","''")
   $ps=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
   $aclCommand=[string]::Concat('(Get-Acl -LiteralPath ',[char]39,$escaped,[char]39,' -ErrorAction Stop).Sddl')
-  $sddl=& $ps -NoProfile -NonInteractive -Command $aclCommand 2>$null
-  return ([string]$sddl -match 'WIN://SYSAPPID')
+  $probe=Invoke-AgentTeamProbe $ps @('-NoProfile','-NonInteractive','-Command',$aclCommand)
+  return ($probe.ok -and $probe.text -match 'WIN://SYSAPPID')
  } catch { return $false }
 }
 function Get-ShortcutFolders([switch]$Primary){
@@ -284,11 +314,18 @@ function Test-ShortcutPath([string]$file){
  foreach($folder in @(Get-ShortcutFolders)){if($full.StartsWith(([IO.Path]::GetFullPath($folder).TrimEnd('\')+'\'),[StringComparison]::OrdinalIgnoreCase)){return $true}}
  return $false
 }
+function Get-ResumeArguments {
+ return '//B //NoLogo '+(Quote-Argument (Join-Path $directory 'launch.js'))+' '+[IO.Path]::GetFileName($workerFile)+' -Resume -OpenDesktop'
+}
 function Set-SharedShortcuts{
+ if((Split-Path (Split-Path $payload.codex -Parent) -Leaf) -ne 'resources'){return}
+ $base=Split-Path (Split-Path $payload.codex -Parent) -Parent
+ if(-not (Test-Path -LiteralPath (Join-Path $base 'ChatGPT.exe') -PathType Leaf) -and -not (Test-Path -LiteralPath (Join-Path $base 'Codex.exe') -PathType Leaf)){return}
  $shell=New-Object -ComObject WScript.Shell;$explorer=New-Object -ComObject Shell.Application
  $powershell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
  $arguments='-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File '+(Quote-Argument $workerFile)+' -Resume -OpenDesktop'
- $base=Split-Path (Split-Path $payload.codex -Parent) -Parent
+ $hostPath=Join-Path $env:SystemRoot 'System32\wscript.exe'
+ $launchArguments=Get-ResumeArguments
  $desktopPaths=@((Join-Path $base 'ChatGPT.exe'),(Join-Path $base 'Codex.exe'))
  $appId=if($payload.package_family){$payload.package_family+'!App'}else{''}
  $manifest=Join-Path $directory 'shortcuts.json';$backups=@()
@@ -319,7 +356,7 @@ function Set-SharedShortcuts{
  foreach($file in @($selected | Select-Object -Unique)){
   if(-not (Test-ShortcutPath $file)){continue}
   $link=$shell.CreateShortcut($file)
-  if($link.TargetPath -eq $powershell -and $link.Arguments -eq $arguments){continue}
+  if($link.TargetPath -eq $hostPath -and $link.Arguments -eq $launchArguments){continue}
   $iconLocation=$link.IconLocation
   $backup=$backups | Where-Object{$_.path -eq $file} | Select-Object -First 1
   if(-not $backup){
@@ -329,9 +366,9 @@ function Set-SharedShortcuts{
   if(-not $stillManaged -and (Test-Path -LiteralPath $file)){
    $backup.original=[Convert]::ToBase64String([IO.File]::ReadAllBytes($file))
   }
-  $backup.target=$powershell;$backup.arguments=$arguments
+  $backup.target=$hostPath;$backup.arguments=$launchArguments
   [IO.File]::WriteAllText(($manifest+'.tmp'),(ConvertTo-Json -InputObject @($backups)),(New-Object Text.UTF8Encoding($true)));Move-Item -LiteralPath ($manifest+'.tmp') -Destination $manifest -Force
-  $link.TargetPath=$powershell;$link.Arguments=$arguments;$link.WorkingDirectory=$directory
+  $link.TargetPath=$hostPath;$link.Arguments=$launchArguments;$link.WorkingDirectory=$directory
   $link.WindowStyle=7;$link.Description='Codex with AgentTeam automatic connection'
   if($iconLocation -and $iconLocation -ne ',0'){$link.IconLocation=$iconLocation}
   else{$icon=$desktopPaths | Where-Object{Test-Path -LiteralPath $_ -PathType Leaf} | Select-Object -First 1;if($icon){$link.IconLocation=$icon+',0'}}
@@ -376,9 +413,9 @@ function Save-Resume{
  try{$protected=[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($secretBytes,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))}finally{[Array]::Clear($secretBytes,0,$secretBytes.Length)}
  $saved=@{version=1;ca_file=$payload.ca_file;codex=$payload.codex;home=$payload.home;server=$payload.server;device=$payload.device;directory=$directory;token_dpapi=$protected;package_family=$family;auto_reconnect=$true;registration_mode=$payload.registration_mode;requires_package_context=($family -and (Test-AgentTeamPackagePath $payload.codex))}
  $saved | ConvertTo-Json -Compress | Set-Content -LiteralPath ($configFile+'.tmp') -Encoding UTF8;Move-Item -LiteralPath ($configFile+'.tmp') -Destination $configFile -Force
- $powershell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
- $arguments='-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File '+(Quote-Argument $workerFile)+' -Resume -OpenDesktop'
- New-Item -Path $runKey -Force | Out-Null;Set-ItemProperty -LiteralPath $runKey -Name $runName -Value ((Quote-Argument $powershell)+' '+$arguments)
+ $hostPath=Join-Path $env:SystemRoot 'System32\wscript.exe'
+ New-Item -Path $runKey -Force | Out-Null
+ Set-ItemProperty -LiteralPath $runKey -Name $runName -Value ((Quote-Argument $hostPath)+' '+(Get-ResumeArguments))
  Set-SharedShortcuts
  $record.auto_reconnect=$true
 }
@@ -411,6 +448,10 @@ if($Disable){
    Stop-Recorded $old.worker_pid $old.worker_started 'worker' $old
    $old=Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
    Stop-Recorded $old.executor_pid $old.executor_started 'executor' $old
+   if($old.codex_path){
+    $payload=@{device=$old.device_id;server=$old.server_url;codex=$old.codex_path}
+    Stop-StaleSharedRuntime -ReleaseCLI
+   }
   }
   Write-Host '@@binding.275517799b@@'
  }finally{if($disableLocked){$disableMutex.ReleaseMutex()};$disableMutex.Dispose()}
@@ -419,6 +460,19 @@ if($Disable){
 if($Resume){
  if(-not (Test-Path -LiteralPath $configFile)){exit}
  try{$payload=Get-Content -LiteralPath $configFile -Raw | ConvertFrom-Json;$secretBytes=[Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($payload.token_dpapi),$null,[Security.Cryptography.DataProtectionScope]::CurrentUser);try{$token=[Text.Encoding]::UTF8.GetString($secretBytes)}finally{[Array]::Clear($secretBytes,0,$secretBytes.Length)}}catch{Write-Log 'Stored credential is unavailable for this Windows user; run a new binding command.';exit 1}
+}elseif($BootstrapMap){
+ if($BootstrapMap -cnotmatch '^Local\\AgentTeam-bind-[0-9a-f]{32}$'){throw '@@binding.c237b1b833@@'}
+ $channel=[IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting($BootstrapMap)
+ try{
+  $reader=[IO.BinaryReader]::new($channel.CreateViewStream())
+  try{
+   $length=$reader.ReadInt32()
+   if($length -lt 1 -or $length -gt 524288){throw '@@binding.c237b1b833@@'}
+   $plain=[Security.Cryptography.ProtectedData]::Unprotect($reader.ReadBytes($length),$null,[Security.Cryptography.DataProtectionScope]::CurrentUser)
+   try{$payload=[Text.Encoding]::UTF8.GetString($plain) | ConvertFrom-Json;$token=[string]$payload.token}
+   finally{[Array]::Clear($plain,0,$plain.Length)}
+  }finally{$reader.Dispose()}
+ }finally{$channel.Dispose()}
 }else{$payload=[Console]::In.ReadLine() | ConvertFrom-Json;$token=[string]$payload.token}
 if(-not $token -or $payload.directory -ne $directory){throw '@@binding.c237b1b833@@'}
 if(-not (Owns-Connection)){Disable-Resume;exit}
@@ -429,8 +483,9 @@ if($Resume -and $payload.requires_package_context -and $env:AGENTTEAM_PACKAGE_FA
  $bootstrap='$env:AGENTTEAM_PACKAGE_FAMILY='+("'"+$family.Replace("'","''")+"'")+'; & '+("'"+$workerFile.Replace("'","''")+"'")+' -Resume'
  if($OpenDesktop){$bootstrap+=' -OpenDesktop'}
  $encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($bootstrap))
- $powershell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
- Invoke-CommandInDesktopPackage -PackageFamilyName $family -AppId 'App' -Command $powershell -Args ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand '+$encoded) -PreventBreakaway -ErrorAction Stop | Out-Null
+ $hostPath=Join-Path $env:SystemRoot 'System32\wscript.exe'
+ $packageArguments='//B //NoLogo '+(Quote-Argument (Join-Path $directory 'launch.js'))+' -EncodedCommand '+$encoded
+ Invoke-CommandInDesktopPackage -PackageFamilyName $family -AppId 'App' -Command $hostPath -Args $packageArguments -PreventBreakaway -ErrorAction Stop | Out-Null
  $token='';exit
 }
 
@@ -465,13 +520,25 @@ try{
    Wait-WorkerDelay 10
    continue
   }
-  if(-not (Test-DesktopIdentity)){Stop-StaleSharedRuntime;$record.phase='waiting_shared_desktop';$record.code='DESKTOP_RESTART_REQUIRES_SHARED_LAUNCH';Save-State;Wait-WorkerDelay 10;continue}
+  if(-not (Test-DesktopIdentity)){
+   if(Test-StandaloneRuntime){
+    $record.phase='reconnecting';$record.code='APP_SERVER_EXITED';Save-State
+    if(-not (Restore-StandaloneRuntime)){Wait-WorkerDelay 10;continue}
+   }else{
+    Stop-StaleSharedRuntime;$record.phase='waiting_shared_desktop';$record.code='DESKTOP_RESTART_REQUIRES_SHARED_LAUNCH'
+    Save-State;Wait-WorkerDelay 10;continue
+   }
+  }
+  $record.codex_path=$payload.codex
   $record.phase='connecting';$record.code='';Save-State
   try{
    # Revocation is checked using the same credential over HTTPS; never print headers or URLs.
-   if($payload.auto_reconnect -ne $false){$check=Invoke-WebRequest -UseBasicParsing -Uri ($payload.server+'/cloud/environment/'+$payload.device+'/status') -Headers @{Authorization=('Bearer '+$token)} -TimeoutSec 10}
+   if($payload.auto_reconnect -ne $false){
+    $check=Invoke-AgentTeamPairingRequest ($payload.server+'/cloud/environment/'+$payload.device+'/status') 'Get' $token 10 $payload.ca_file
+    if($check.status -eq 401){Disable-Resume;$record.phase='revoked';$record.code='DEVICE_REVOKED';Save-State;break}
+    if($check.status -lt 200 -or $check.status -ge 300){throw 'Status unavailable'}
+   }
   }catch{
-   if($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401){Disable-Resume;$record.phase='revoked';$record.code='DEVICE_REVOKED';Save-State;break}
    $record.phase='reconnecting';$record.code='SERVER_UNREACHABLE';Save-State;Wait-WorkerDelay $delay;$delay=[Math]::Min(300,$delay*2);continue
   }
   if(Test-WorkerStop){break}
@@ -490,7 +557,7 @@ try{
   $arguments=@('exec-server','--remote',$registrationURL,'--environment-id',$payload.device)
   if($payload.registration_mode -ne 'legacy-loopback'){$arguments+='--registration-bearer-stdin'}
   $start.Arguments=($arguments | ForEach-Object{Quote-Argument $_}) -join ' '
-  if([IO.Path]::GetExtension($payload.codex) -eq '.cmd'){$start.FileName=$env:ComSpec;$start.Arguments='/d /s /c "'+(Quote-Argument $payload.codex)+' '+$start.Arguments+'"'}
+  if([IO.Path]::GetExtension($payload.codex) -in @('.cmd','.bat')){$start.FileName=$env:ComSpec;$start.Arguments='/d /s /c "'+(Quote-Argument $payload.codex)+' '+$start.Arguments+'"'}
   elseif([IO.Path]::GetExtension($payload.codex) -eq '.ps1'){$start.FileName=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe';$start.Arguments='-NoProfile -NonInteractive -File '+(Quote-Argument $payload.codex)+' '+$start.Arguments}
   $start.WorkingDirectory=Split-Path $payload.codex -Parent;$start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.RedirectStandardInput=$true;$start.RedirectStandardOutput=$true;$start.RedirectStandardError=$true
   # A shared relaunch may select another port; the byte bridge must read the current record.
@@ -511,7 +578,20 @@ try{
   while($null -ne $stdout -or $null -ne $stderr){
    if($null -ne $stdout -and $stdout.IsCompleted){$line=$stdout.GetAwaiter().GetResult();if($null -eq $line){$stdout=$null}else{Write-Log $line;$stdout=$child.StandardOutput.ReadLineAsync()}}
    if($null -ne $stderr -and $stderr.IsCompleted){$line=$stderr.GetAwaiter().GetResult();if($null -eq $line){$stderr=$null}else{Write-Log $line;$stderr=$child.StandardError.ReadLineAsync()}}
-   if(((Get-Date)-$lastDesktopCheck).TotalSeconds -ge 10){if(-not (Owns-Connection)){if(-not $child.HasExited){$child.Kill()}}else{Update-SharedShortcuts};$lastDesktopCheck=Get-Date;if(-not (Test-DesktopIdentity)){$record.phase='waiting_shared_desktop';$record.code='DESKTOP_RESTART_REQUIRES_SHARED_LAUNCH';Save-State;if(-not $child.HasExited){$child.Kill()};Stop-StaleSharedRuntime}}
+   if(((Get-Date)-$lastDesktopCheck).TotalSeconds -ge 10){
+    $lastDesktopCheck=Get-Date
+    if(-not (Owns-Connection)){
+     if(-not $child.HasExited){$child.Kill()}
+    }else{
+     Update-SharedShortcuts
+     if(-not (Test-DesktopIdentity)){
+      if(Test-StandaloneRuntime){$record.phase='reconnecting';$record.code='APP_SERVER_EXITED'}
+      else{$record.phase='waiting_shared_desktop';$record.code='DESKTOP_RESTART_REQUIRES_SHARED_LAUNCH';Stop-StaleSharedRuntime}
+      Save-State
+      if(-not $child.HasExited){$child.Kill()}
+     }
+    }
+   }
    if(((Get-Date)-$lastExitCheck).TotalSeconds -ge 1){
     $lastExitCheck=Get-Date
     if(Test-WorkerStop){if(-not $child.HasExited){$child.Kill()};break}
@@ -523,4 +603,4 @@ try{
   if(((Get-Date)-$started).TotalSeconds -ge 60){$delay=5};Wait-WorkerDelay $delay;$delay=[Math]::Min(300,$delay*2)
  }
 }catch{$record.phase='failed';$record.code='LOCAL_REPAIR_REQUIRED';$record.error=$_.Exception.Message.Replace($token,'[REDACTED]');Write-Log $record.error}
-finally{if($child -and -not $child.HasExited){$child.Kill();$null=$child.WaitForExit(5000)};if($locked){try{Stop-StaleSharedRuntime}catch{Write-Log $_.Exception.Message};$record.executor_pid=$null;$record.executor_started=$null};if($legacyRegistry){$legacyRegistry.Dispose()};if($locked){Save-State;$workerMutex.ReleaseMutex()};$workerMutex.Dispose();if($enrollmentLocked){$enrollmentMutex.ReleaseMutex()};$enrollmentMutex.Dispose();$token=''}
+finally{if($child -and -not $child.HasExited){$child.Kill();$null=$child.WaitForExit(5000)};if($locked){try{Stop-StaleSharedRuntime -ReleaseCLI}catch{Write-Log $_.Exception.Message};$record.executor_pid=$null;$record.executor_started=$null};if($legacyRegistry){$legacyRegistry.Dispose()};if($locked){Save-State;$workerMutex.ReleaseMutex()};$workerMutex.Dispose();if($enrollmentLocked){$enrollmentMutex.ReleaseMutex()};$enrollmentMutex.Dispose();$token=''}

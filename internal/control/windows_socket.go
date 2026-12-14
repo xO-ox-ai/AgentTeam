@@ -31,11 +31,15 @@ try {
   [AgentTeamSocketBridge]::Run($stream)
 } finally { $client.Dispose() }
 `
+	return backgroundPowerShell(script)
+}
+
+func backgroundPowerShell(script string) []string {
 	u := utf16.Encode([]rune(script))
 	b := make([]byte, len(u)*2)
 	for i, v := range u {
 		b[i*2] = byte(v)
 		b[i*2+1] = byte(v >> 8)
 	}
-	return []string{"powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(b)}
+	return []string{"powershell.exe", "-WindowStyle", "Hidden", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(b)}
 }

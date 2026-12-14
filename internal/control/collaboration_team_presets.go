@@ -7,6 +7,33 @@ var teamPresets = []struct {
 	id, name string
 	tasks    []collaborationTaskSpec
 }{
+	{"bugfix", "缺陷修复与回归", []collaborationTaskSpec{
+		presetTask("reproduce", "tester", "用最小样例复现，记录版本、输入和预期结果"),
+		presetTask("patch", "program", "定位原因，修复并补充自动化回归用例", "reproduce"),
+		presetTask("verify", "tester", "复测原始样例并检查相邻路径", "patch", "reproduce"),
+		presetTask("repair", "program", "依据失败报告定向返工，更新同一份候选版本", "patch"),
+		presetTask("review", "reviewer", "核对补丁、最终验证记录与剩余风险", "patch"),
+	}},
+	{"web-delivery", "Web 功能交付", []collaborationTaskSpec{
+		presetTask("scope", "product", "明确页面使用者、关键路径与接口验收样例"),
+		presetTask("design", "interaction", "画出桌面和手机状态，涵盖加载、空白与失败", "scope"),
+		presetTask("api", "backend", "实现数据契约、权限判断与错误响应", "scope"),
+		presetTask("ui", "frontend", "按设计接入接口，处理触控、键盘及错误恢复", "design", "api"),
+		presetTask("test", "tester", "在窄屏和桌面验证主路径与异常恢复", "ui"),
+	}},
+	{"evidence-brief", "调研与事实核查", []collaborationTaskSpec{
+		presetTask("sources", "analyst", "界定问题与时间范围，归集原始来源和不同观点"),
+		presetTask("draft", "writer", "起草带出处的简报，区分事实与判断", "sources"),
+		presetTask("verify", "fact-checker", "逐项核查引用、数字口径和证据缺口", "sources", "draft"),
+		presetTask("final", "writer", "修订存疑表述，交付含来源和限制的最终稿", "draft", "verify"),
+	}},
+	{"data-quality", "数据清洗与核对", []collaborationTaskSpec{
+		presetTask("contract", "data-analysis", "约定数据粒度、字段口径和核对总数"),
+		presetTask("transform", "data-engineer", "在副本上清洗，交付可重跑脚本和异常记录", "contract"),
+		presetTask("check", "tester", "验证重复执行、空值、异常数据和原始文件完整性", "transform"),
+		presetTask("reconcile", "data-analysis", "独立复算总数，解释差异并标出不可用的范围", "contract", "transform"),
+		presetTask("handoff", "collaborator", "交付数据字典、验证记录和差异清单", "check", "reconcile"),
+	}},
 	{"prototype", "玩法原型", []collaborationTaskSpec{
 		presetTask("brief", "gameplay", "明确玩法假设和可观察的试玩目标"),
 		presetTask("flow", "interaction", "设计操作流与反馈草图", "brief"),
@@ -170,6 +197,27 @@ var teamPresets = []struct {
 	}},
 }
 
+// These checkpoints are part of the reusable graph, so copying a team,
+// validating edits and resuming a run all use the same branch semantics.
+var presetCheckpoints = map[string]struct {
+	target string
+	gate   collaborationGateSpec
+}{
+	"bugfix":      {target: "review", gate: collaborationGateSpec{ID: "regression", Title: "回归检查，失败时最多返工两次", Kind: "loop", SourceTaskID: "verify", RepairTaskID: "repair", MaxAttempts: 2}},
+	"release":     {target: "rollout", gate: collaborationGateSpec{ID: "release-ready", Title: "核对候选版本、回归结果与回退条件，是否允许分批发布？", Kind: "decision", SourceTaskID: "test"}},
+	"incident":    {target: "restore", gate: collaborationGateSpec{ID: "restore-approved", Title: "核对影响和回退办法，是否允许执行恢复方案？", Kind: "decision", SourceTaskID: "diagnose"}},
+	"offboarding": {target: "access", gate: collaborationGateSpec{ID: "access-approved", Title: "核对交接人、账号范围和生效时间，是否允许继续？", Kind: "decision", SourceTaskID: "handoff"}},
+	"procurement": {target: "payment", gate: collaborationGateSpec{ID: "payment-review", Title: "验收凭据是否齐全，可以准备付款材料吗？", Kind: "decision", SourceTaskID: "accept"}},
+}
+
+var presetCriteria = map[string]string{
+	"bugfix.verify":         "原始失败样例在候选版本通过\n相邻路径及新增回归用例通过",
+	"web-delivery.test":     "窄屏下无内容截断，操作按钮可达\n桌面键盘可完成关键流程\n失败后可重试且无重复提交",
+	"evidence-brief.verify": "核心主张能追溯至明确出处\n数值、日期和适用范围一致",
+	"data-quality.check":    "原始文件保持不变\n重复执行得到一致结果\n异常记录可追溯",
+	"release.test":          "候选构建号和测试范围明确\n逐项记录通过、失败及未测内容\n给出阻断项和回退依据",
+}
+
 func presetTask(id, profileID, title string, dependencies ...string) collaborationTaskSpec {
 	return collaborationTaskSpec{ID: id, ProfileID: profileID, Title: title, Dependencies: dependencies, ExecutionMode: collaborationModeWorkspace}
 }
@@ -181,6 +229,11 @@ func (s *Store) loadBuiltinTeams() error {
 		team := &fixedTeam{Builtin: true, Author: "系统", ID: "builtin-" + preset.id, Name: preset.name, BaseName: preset.name, Revision: 1}
 		seats := map[string]int{}
 		plan := collaborationPlan{}
+		checkpoint, gated := presetCheckpoints[preset.id]
+		if gated {
+			plan.Gates = []collaborationGateSpec{checkpoint.gate}
+		}
+		linked := false
 		for _, task := range preset.tasks {
 			id := task.ProfileID
 			slot, exists := seats[id]
@@ -195,7 +248,15 @@ func (s *Store) loadBuiltinTeams() error {
 			}
 			team.Members[slot].Count++
 			task.Role = team.Members[slot].Profile.Role
+			task.Criteria = presetCriteria[preset.id+"."+task.ID]
+			if gated && task.ID == checkpoint.target {
+				task.GateDependencies = []collaborationGateDependency{{GateID: checkpoint.gate.ID, Outcome: "pass"}}
+				linked = true
+			}
 			plan.Tasks = append(plan.Tasks, task)
+		}
+		if gated && !linked {
+			return fmt.Errorf("built-in team %s has no task for checkpoint %s", preset.id, checkpoint.gate.ID)
 		}
 		graph, err := team.importWorkflow(&plan)
 		if err != nil {

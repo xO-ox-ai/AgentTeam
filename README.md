@@ -16,9 +16,26 @@ Roles and teams have portable JSON formats. Give your reviewer a new prompt vers
 
 Use **Fixed teams** to preview, create or edit a team template. Choose the team for an individual run under the work goal in **New collaboration**.
 
+### What changed in 0.2.8
+
+Open **Agent team → Settings**. Search roles by name or responsibility, or find a team by member or workflow step. Favorite a template to keep it near the top. Hide infrequently used entries and restore them under **Hidden**. Preferences follow your account. They do not change saved runs or automatic staffing.
+
+| Choose this team | What happens |
+| --- | --- |
+| Bug fix and regression | Reproduce, patch and retest. Failed checks trigger up to two repairs before the team reports the remaining issues. |
+| Web feature delivery | Design and API work proceed in parallel. The frontend uses both outputs and QA checks mobile and desktop flows. |
+| Research and fact-checking | A fact checker checks sources and disputed claims before the writer revises the brief. |
+| Data cleanup and reconciliation | A data engineer works on a copy. Test and analysis roles check repeatability and totals independently. |
+
+The phone layout shows a numbered workflow with dependencies, acceptance checks and approvals. New built-in release, incident recovery, offboarding and procurement runs pause for a human decision before selected actions. Existing workflows retain their saved steps.
+
+![A compact mobile workflow with dependencies and a bounded repair loop](docs/screenshots/mobile-workflow.png)
+
 ### Import or share a community template
 
 Open the role directory or fixed teams and select **Browse community templates**. Preview the instructions or workflow from GitHub, import it, then save your local copy. The preview and your saved copy show the contributor’s GitHub username, such as `@octocat`. Browsing needs no GitHub account. The browser needs access to api.github.com, or you can import a downloaded JSON file offline.
+
+Try [meeting handoff](community/teams/meeting-handoff.json) to check owners and deadlines before drafting follow-ups. The [proposal review](community/teams/proposal-review.json) runs two independent reviews and reconciles their findings into a decision memo. Search community filenames, inspect the member prompts and expand the original JSON before importing. Sharing omits device-specific model selections. Review names, prompts and step descriptions for private information before posting.
 
 ![Importing a role from the public community directory](docs/screenshots/community-import.png)
 
@@ -27,9 +44,9 @@ Open a role version you authored, or select a team you created, then choose **Sh
 ### Give the team a job
 
 - **Continue a conversation.** Choose a computer and a project, reopen a thread, send attachments and download files produced during the session.
-- **Bring in the right people.** Start with a fixed team for game localization, a release, hiring or month-end close. The 24 included teams have named roles and their own task order. You can also let the coordinator choose a team.
+- **Bring in the right people.** Start with a fixed team for game localization, a release, hiring or month-end close. The 28 included teams have named roles and their own task order. You can also let the coordinator choose a team.
 - **Watch the work.** Review the draft, follow dependencies and open a character’s conversation in the pixel office. When the work is done, open the summary and download its deliverables.
-- **Make it yours.** Browse 53 built-in roles, save your own versions and share team templates. Each account has its own devices, sessions and approvals. The interface switches between English and Simplified Chinese.
+- **Make it yours.** Browse 55 built-in roles, save your own versions and share team templates. Each account has its own devices, sessions and approvals. The interface switches between English and Simplified Chinese.
 
 ![The role library with character portraits and examples of each role’s responsibilities](docs/screenshots/role-library.png)
 
@@ -38,7 +55,7 @@ Open a role version you authored, or select a team you created, then choose **Sh
 **Docker Hub** provides the prebuilt Linux AMD64 image. [Browse image tags](https://hub.docker.com/r/xooooxx/agentteam/tags)
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.7
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.8
 ```
 
 **Docker Compose** builds the image from this repository and stores your workspace in a named volume.
@@ -51,12 +68,12 @@ docker compose up -d --build
 
 Open `http://127.0.0.1:8080`, enter a username and a password of at least 12 characters, then choose **Create account**.
 
-**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.7)
+**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.8)
 
 ```sh
-sha256sum -c agentteam-0.2.7-linux-amd64.tar.sha256
-docker load -i agentteam-0.2.7-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.7
+sha256sum -c agentteam-0.2.8-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.8-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.8
 ```
 
 **From source** with Go 1.26 or later, run `go run ./cmd/agentteam`. To build a standalone executable, run `go build -trimpath -o agentteam ./cmd/agentteam`. Web assets ship inside the executable.
@@ -80,6 +97,10 @@ AGENTTEAM_DATABASE_DSN=postgres://agentteam:YOUR_PASSWORD@db.example.com:5432/ag
 On first upgrade, the service imports the previous `state.json` into SQL. Switching from SQLite to a new PostgreSQL database imports the local SQLite records from the mounted volume. An unavailable or mismatched database stops startup. Back up PostgreSQL together with `/data`, including `secret` and `storage.id`. To roll back to a previous backend or release, restore its matching pre-upgrade backup. After verifying the upgrade, move the legacy JSON backup into protected backup storage.
 
 ### Choose a terminal assistant or local model
+
+On Windows, use the desktop installation or a compatible native `codex.exe`. A CLI-only installation starts a loopback app-server and leaves desktop shortcuts alone. Login recovery, shortcut launches and background probes use hidden windows. The PowerShell window where you paste the command stays visible. If Windows Script Host is disabled, check your organization’s policy before using automatic login recovery.
+
+After upgrading, save your work and run a fresh repair command on each PC that needs the updated local scripts. Repair may restart the selected desktop installation. For an uncertain CLI send, check the original request before starting another one. CLI messages are limited to 8,000 UTF-8 bytes.
 
 Open **Add device** and choose **Codex**, **Claude Code**, **Gemini CLI**, **Muse Code**, **Qwen3**, **DeepSeek-R1** or **GLM-4**. All seven use the official Codex executor on the target computer for the connection. For Claude, Gemini or Muse, install the corresponding CLI and sign in on that computer. You can set a project directory under advanced settings. If you leave it blank, the executor reports its startup directory when the device connects. Copy the Windows PowerShell or Linux/macOS command from the binding page and run it there.
 
@@ -109,7 +130,7 @@ Official Codex requires HTTPS for a direct connection to another computer. HTTP 
 1. **Start the container.** Put your settings in the Compose project's `.env` and run `docker compose up -d --build`. For Docker Run, the LAN IP equivalent is:
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.7
+docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.8
 ```
 
 2. **Open the workspace.** With an existing trusted domain, open it directly. With built-in HTTPS, run the following on the Docker host and paste its output into PowerShell on the computer that opens the web UI. Use `macos` or `linux` for those systems. This trusts the deployment’s CA on the browser computer. Then open `https://192.168.1.10:8443`. With Compose use `docker compose exec -T agentteam agentteam-entrypoint browser-trust windows`. If a managed browser has a separate trust store, import the public root exported with `docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt`.
