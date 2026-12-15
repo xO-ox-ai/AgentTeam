@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Run the real HTTP handlers and scheduler, with no background scheduler or
@@ -252,7 +253,7 @@ func TestOfficeDeadlineStopAndUncertainTurn(t *testing.T) {
 	f.hire("writer")
 	r := f.get()
 	timer := f.path + "/office/timer"
-	for _, v := range []int{0, 241} {
+	for _, v := range []int{-1, 0, 4321} {
 		f.b.call("PUT", timer, map[string]int{"revision": r.Revision, "minutes": v}, 400, nil)
 	}
 	f.b.call("PUT", timer, map[string]int{"revision": r.Revision, "minutes": 1}, 202, nil)
@@ -378,5 +379,64 @@ func TestOfficeProgressIsolation(t *testing.T) {
 	}
 	if len(officeProgress([]string{"1", "2", "3", "4", "5", "6", "7"})) != 6 {
 		t.Fatal("progress should be bounded")
+	}
+}
+
+func TestOfficeTimerDisableAndRestart(t *testing.T) {
+	f := newTestOffice(t, "zh-CN")
+	f.hire("writer")
+	timer := f.path + "/office/timer"
+	change := func(minutes int, off bool) collaborationRun {
+		t.Helper()
+		var r collaborationRun
+		f.b.call("PUT", timer, map[string]any{"revision": f.get().Revision, "minutes": minutes, "disable": off}, 202, &r)
+		return r
+	}
+	if r := change(4320, false); r.Office.Deadline != nil || r.Office.Minutes != 4320 {
+		t.Fatal("idle office should arm the timer")
+	}
+	f.send("@all first")
+	startView := f.get()
+	job := f.next("writer")
+	f.send("@all next")
+	r := f.get()
+	if r.Office.Deadline == nil || r.Office.Deadline.Sub(r.Office.Messages[0].SentAt) != 72*time.Hour {
+		t.Fatal("expected three days")
+	}
+	deadline := *r.Office.Deadline
+	disable := map[string]any{"revision": startView.Revision, "timer_revision": startView.Office.TimerRevision, "session_id": startView.Office.SessionID, "disable": true}
+	var disabled collaborationRun
+	f.b.call("PUT", timer, disable, 202, &disabled)
+	r = disabled
+	f.b.call("PUT", timer, disable, 409, nil)
+	if !r.Office.TimerDisabled || r.Office.Deadline != nil || r.Office.Minutes != 4320 || r.Status != "running" || r.Office.Messages[1].Canceled {
+		t.Fatal("disabling interrupted the queue or forgot the duration")
+	}
+	f.s.reserveCollaborationsAt(nil, deadline)
+	if f.get().Status != "running" {
+		t.Fatal("disabled timer fired")
+	}
+	f.finish(job, "done")
+	f.jobs()
+	job = f.next("writer")
+	if f.get().Office.Deadline != nil {
+		t.Fatal("queue rearmed the disabled timer")
+	}
+	start := time.Now()
+	r = change(60, false)
+	if r.Office.TimerDisabled || r.Office.Deadline == nil || r.Office.Deadline.Before(start.Add(time.Hour)) {
+		t.Fatal("countdown did not restart from the click")
+	}
+	change(0, true)
+	f.finish(job, "done")
+	f.jobs()
+	f.send("@all another round")
+	r = f.get()
+	if r.Office.Deadline != nil || !r.Office.TimerDisabled {
+		t.Fatal("disabled state did not persist")
+	}
+	f.b.call("POST", f.path+"/action", map[string]string{"action": "cancel", "office_session": r.Office.SessionID}, 200, nil)
+	if f.get().Status != "canceled" {
+		t.Fatal("emergency stop unavailable without a timer")
 	}
 }

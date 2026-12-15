@@ -1,7 +1,7 @@
 services:
   agentteam:
     build: .
-    image: ${AGENTTEAM_IMAGE:-agentteam:0.2.9}
+    image: ${AGENTTEAM_IMAGE:-agentteam:0.2.10}
     restart: unless-stopped
     ports:
       - "${AGENTTEAM_BIND_IP:-127.0.0.1}:8080:8080"

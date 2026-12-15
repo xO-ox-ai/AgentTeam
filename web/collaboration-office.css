@@ -41,7 +41,8 @@
 .office-controls { flex:none; gap:8px }
 .office-controls button { padding:4px 10px; min-height:38px; gap:6px; font-size:12px; border:1px solid #3a484e }
 .office-controls svg { width:29px; height:26px; flex:none }
-.office-controls .office-inspect svg { width:16px; height:16px }
+[data-office-room] .office-controls .office-clock.timer-off { color:var(--office-dim) }
+.office-clock.timer-off svg { opacity:.55 }
 [data-office-room] .office-controls .office-clock { color:#f9d697; background:#12181b }
 .office-clock time { font:600 15px/1.1 Consolas,monospace; font-variant-numeric:tabular-nums; letter-spacing:.05em }
 .office-clock.urgent time { color:#ff8b83 }
@@ -174,7 +175,7 @@
   .office-controls { gap:4px }
   .office-controls button { padding:4px 6px; font-size:11px; gap:3px; min-height:34px }
   .office-controls svg, .office-stop img { width:24px; height:21px }
-  .office-inspect span, .office-compose-actions small { display:none }
+  .office-compose-actions small { display:none }
   .office-clock time { font-size:13px }
   .office-title { gap:7px }
   .office-title h2 { font-size:14px }

@@ -41,7 +41,7 @@ func (s *Server) visitOffice(w http.ResponseWriter, r *http.Request, session bro
 	}
 	current := s.collaborationViewLocked(room)
 	src := current.listing()
-	o := &officeState{Minutes: src.Minutes, Deadline: src.Deadline, TimedOut: src.TimedOut, ServerTime: time.Now().UTC(), Guests: map[string]bool{}, Messages: []officeMessage{}}
+	o := &officeState{Minutes: src.Minutes, TimerDisabled: src.TimerDisabled, Deadline: src.Deadline, TimedOut: src.TimedOut, ServerTime: time.Now().UTC(), Guests: map[string]bool{}, Messages: []officeMessage{}}
 	view := collaborationRun{ID: visit, Title: room.Title, Status: room.Status, TemplateID: officeTemplateID, Office: o,
 		RoleProfiles: map[string]roleProfile{}, UpdatedAt: room.UpdatedAt, Summary: room.Summary}
 	mask := func(id string) string { return visitKey(visit, id) }

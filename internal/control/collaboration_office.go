@@ -15,21 +15,23 @@ import (
 // Messages and their recipient snapshots are append-only. History[i] records
 // the work for Messages[i]. The first unarchived message owns the live tasks.
 type officeState struct {
-	Contractors  map[string]roleProfile `json:"contractors,omitempty"`
-	VisitID      string                 `json:"visit_id,omitempty"`
-	PublicID     string                 `json:"public_id,omitempty"`
-	Outsourcing  bool                   `json:"outsourcing"`
-	Guests       map[string]bool        `json:"guests,omitempty"`
-	Events       []officeEvent          `json:"events,omitempty"`
-	ServerTime   time.Time              `json:"server_time,omitzero"`
-	EditRevision int                    `json:"edit_revision"`
-	Language     string                 `json:"language"`
-	Members      []string               `json:"members"`
-	Messages     []officeMessage        `json:"messages"`
-	Minutes      int                    `json:"minutes"`
-	SessionID    string                 `json:"session_id,omitempty"`
-	Deadline     *time.Time             `json:"deadline,omitempty"`
-	TimedOut     bool                   `json:"timed_out,omitempty"`
+	Contractors   map[string]roleProfile `json:"contractors,omitempty"`
+	VisitID       string                 `json:"visit_id,omitempty"`
+	PublicID      string                 `json:"public_id,omitempty"`
+	Outsourcing   bool                   `json:"outsourcing"`
+	Guests        map[string]bool        `json:"guests,omitempty"`
+	Events        []officeEvent          `json:"events,omitempty"`
+	ServerTime    time.Time              `json:"server_time,omitzero"`
+	EditRevision  int                    `json:"edit_revision"`
+	Language      string                 `json:"language"`
+	Members       []string               `json:"members"`
+	Messages      []officeMessage        `json:"messages"`
+	Minutes       int                    `json:"minutes"`
+	SessionID     string                 `json:"session_id,omitempty"`
+	TimerRevision int                    `json:"timer_revision"`
+	TimerDisabled bool                   `json:"timer_disabled,omitempty"`
+	Deadline      *time.Time             `json:"deadline,omitempty"`
+	TimedOut      bool                   `json:"timed_out,omitempty"`
 }
 
 type officeInput struct {
@@ -458,16 +460,21 @@ func (s *Server) sendOfficeMessage(w http.ResponseWriter, r *http.Request, sessi
 	o.Messages = append(slices.Clone(o.Messages), m)
 	if !collaborationActive(run) {
 		o.SessionID, o.TimedOut = input.RequestID, false
-		end := m.SentAt.Add(time.Duration(o.Minutes) * time.Minute)
-		o.Deadline = &end
+		if !o.TimerDisabled {
+			end := m.SentAt.Add(time.Duration(o.Minutes) * time.Minute)
+			o.Deadline = &end
+		}
 	}
 	s.saveOfficeLocked(w, run)
 }
 
 func (s *Server) officeTimer(w http.ResponseWriter, r *http.Request, session browserSession) {
 	var input struct {
-		Minutes  int `json:"minutes"`
-		Revision int `json:"revision"`
+		Minutes       int    `json:"minutes"`
+		Disable       bool   `json:"disable"`
+		TimerRevision *int   `json:"timer_revision"`
+		SessionID     string `json:"session_id"`
+		Revision      int    `json:"revision"`
 	}
 	if !decode(w, r, &input) {
 		return
@@ -478,22 +485,38 @@ func (s *Server) officeTimer(w http.ResponseWriter, r *http.Request, session bro
 	if run == nil {
 		return
 	}
-	if run.Revision != input.Revision || run.Status == "canceling" || run.Status == "unknown" {
+	// A progress update must not invalidate an open timer dialog. Older
+	// clients only supply the run revision, so keep checking it for them.
+	stale := run.Revision != input.Revision
+	if input.TimerRevision != nil {
+		stale = *input.TimerRevision != run.Office.TimerRevision || input.SessionID != run.Office.SessionID
+	}
+	if stale || run.Status == "canceling" || run.Status == "unknown" {
 		fail(w, 409, "协作已更新，请刷新后重试")
 		return
 	}
-	if input.Minutes < 1 || input.Minutes > 240 {
-		fail(w, 400, "倒计时请输入 1 至 240 分钟")
+	const maxMinutes = 3 * 24 * 60
+	if input.Disable && input.Minutes != 0 || !input.Disable && (input.Minutes < 1 || input.Minutes > maxMinutes) {
+		fail(w, 400, "倒计时请输入 1 至 4320 分钟（最多 3 天）")
 		return
 	}
 	o := run.Office
-	if o.Deadline != nil {
-		end := o.Deadline.Add(time.Duration(input.Minutes-o.Minutes) * time.Minute)
-		o.Deadline = &end
-	}
-	o.Minutes = input.Minutes
-	if o.expired(time.Now()) {
+	now := time.Now().UTC()
+	if o.expired(now) {
 		stopOffice(run, true)
+		s.saveOfficeLocked(w, run)
+		return
+	}
+	// Disabling preserves the duration and the current work, including the queue.
+	// Starting during a round gives the room the full duration from this click.
+	o.TimerRevision++
+	o.TimerDisabled, o.Deadline, o.TimedOut = input.Disable, nil, false
+	if !input.Disable {
+		o.Minutes = input.Minutes
+		if collaborationActive(run) {
+			end := now.Add(time.Duration(o.Minutes) * time.Minute)
+			o.Deadline = &end
+		}
 	}
 	s.saveOfficeLocked(w, run)
 }

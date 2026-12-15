@@ -125,9 +125,9 @@ func (s *Server) officeLoanAction(w http.ResponseWriter, r *http.Request, sessio
 			Members:     []string{l.RoleID}, Mentions: []string{l.RoleID}, SentAt: now,
 		})
 		end := now.Add(time.Duration(o.Minutes) * time.Minute)
-		if deadline := room.listing().Deadline; deadline != nil && deadline.Before(end) {
-			end = *deadline
-		}
+		// The host's live deadline is enforced by loanAuthorizedLocked. Copying
+		// it would interrupt a loan after the host extends or disables a timer.
+		// The lender retains a separate safety limit for this private turn.
 		o.Deadline = &end
 		changes = &c
 	case "publish", "reject":

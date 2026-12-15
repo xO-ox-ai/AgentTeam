@@ -48,9 +48,6 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
     <header class="office-head">
       <div class="office-title"><span class="office-live"></span><div><h2></h2><small></small></div></div>
       <div class="office-controls">
-        <button type="button" data-person="coordinator" class="office-inspect" title="${t("coordinatorSession")}" aria-label="${t("coordinatorSession")}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 4h16v13H9l-5 4zM8 9h8M8 13h5"/></svg><span>${t("coordinatorSession")}</span>
-        </button>
         <button type="button" class="office-clock" data-timer title="${t("timerHelp")}" aria-label="${t("timer")}">${bomb}<time></time></button>
         <button type="button" class="office-stop" data-stop title="${t("stopHint")}">${stopIcon}<span>${t("stop")}</span></button>
       </div>
@@ -163,17 +160,16 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
     const seconds = o.deadline ? Math.max(0, Math.ceil((Date.parse(o.deadline) - Date.now() - serverOffset) / 1000)) : o.timed_out ? 0 : o.minutes * 60;
     const digits = n => String(n).padStart(2, "0");
     const timer = $("[data-timer]");
-    timer.querySelector("time").textContent = digits(Math.floor(seconds / 60)) + ":" + digits(seconds % 60);
+    const hours = Math.floor(seconds / 3600);
+    const clockText = (hours ? digits(hours) + ":" : "") + digits(Math.floor(seconds / 60) % 60) + ":" + digits(seconds % 60);
+    timer.querySelector("time").textContent = o.timer_disabled ? t("timerOff") : clockText;
+    timer.setAttribute("aria-label", t("timer") + " · " + (o.timer_disabled ? t("timerOff") : clockText));
+    timer.classList.toggle("timer-off", !!o.timer_disabled);
     timer.classList.toggle("ticking", !!o.deadline);
     timer.classList.toggle("urgent", !!o.deadline && seconds <= 60);
   }
   function paintHeader() {
     $(".office-title h2").textContent = run.title;
-    const inspect = $(".office-inspect"), name = profile("coordinator").name;
-    const title = name === t("coordinator") ? t("coordinatorSession") : name + " · " + t("session");
-    inspect.title = title;
-    inspect.setAttribute("aria-label", title);
-    inspect.querySelector("span").textContent = title;
     $(".office-title small").textContent = run.visiting ? t("mode") : [t("mode"), device()?.name, online() ? t("online") : t("offline")].filter(Boolean).join(" · ");
     $(".office-live").classList.toggle("online", run.visiting ? active() : online());
     const stop = $("[data-stop]");
@@ -689,11 +685,18 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
   }
 
   function changeTimer() {
-    const form = dialog(t("timer"), `<label>${t("minutes")}<input name="minutes" type="number" min="1" max="240" required value="${run.office.minutes}"></label>
-      <p class="fine">${t("timerHelp")}</p>`, t("save"));
+    const target = { revision: run.revision, timer_revision: run.office.timer_revision, session_id: run.office.session_id };
+    const form = dialog(t("timer"), `<label>${t("minutes")}<input name="minutes" type="number" min="1" max="4320" required value="${run.office.minutes}"></label>
+      <p class="fine">${t("timerHelp")}</p>`, t("timerStart"));
+    const off = form.querySelector(".collaboration-actions [data-back]");
+    off.removeAttribute("data-back");
+    off.setAttribute("data-timer-off", "");
+    off.textContent = t("timerDisable");
+    off.disabled = !!run.office.timer_disabled;
+    off.onclick = () => void save(form, "PUT", "/office/timer", { ...target, disable: true });
     form.onsubmit = event => {
       event.preventDefault();
-      void save(form, "PUT", "/office/timer", { revision: run.revision, minutes: Number(form.elements.minutes.value) });
+      void save(form, "PUT", "/office/timer", { ...target, minutes: Number(form.elements.minutes.value) });
     };
     form.elements.minutes.select();
   }
