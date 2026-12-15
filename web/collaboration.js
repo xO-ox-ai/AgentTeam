@@ -4,6 +4,8 @@ import { tr } from "./i18n.js";
 
 import { attachCollaborationPixels, collaborationRoomStyle, collaborationPersonName, paintCollaborationPortrait } from "./collaboration-pixels.js";
 import { mountCollaborationChat, sessionActivity } from "./collaboration-chat.js";
+import { mountOffice } from "./collaboration-office.js";
+import { mountExchange } from "./collaboration-exchange.js";
 import { drawWorkflowEdges, gateKinds, gateOutcomes, gateStates, layoutWorkflow } from "./collaboration-workflow.js";
 
 import {roleFormat,teamFormat,roleDocument,teamDocument,teamFromRun,teamExample,teamGuide,parseDocument,downloadDocument,startTeamGeneration,generationResult} from "./collaboration-json.js";
@@ -95,6 +97,7 @@ function stationIdentity(run, task) {
   return { name, style, office, key: specialized ? baseKey + "/" + profile.id : baseKey };
 }
 const statuses = new Map([
+  ...["guest_pending", "guest_working", "guest_review"].map(key => [key, tr("exchange." + key)]),
   ["awaiting_signature",tr("steps.await")],
   ["needs_answer",tr("ops.awaiting")],
   ["planning", tr("collaboration.ddd3523dda")],
@@ -269,10 +272,13 @@ export function mountCollaboration({
     <header class="collaboration-head">
       <div><h1>Agent ${tr("collaboration.6e350af634")}</h1><p class="fine">${tr("collaboration.24fe9b39ff")}</p></div>
       <div class="collaboration-actions">
+        <button class="secondary" type="button" data-exchange>${tr("exchange.title")}<span></span></button>
         <button class="secondary" type="button" data-action="role-settings">${tr("collaboration.df3d58c7d8")}</button>
         <button class="primary" type="button" data-action="create">＋ ${tr("collaboration.fd541e9938")}</button>
       </div>
     </header>
+    <header class="exchange-visit-head" hidden><span>${tr("exchange.visiting")}</span>
+      <button type="button" class="secondary" data-leave>↩ ${tr("exchange.leave")}</button></header>
     <div class="collaboration-toolbar">
       <div class="collaboration-run-picker">
         <label>${tr("collaboration-pixels.19bf536853")}<select data-run-list aria-label="${tr("collaboration.66c0decb39")}"></select></label>
@@ -282,6 +288,7 @@ export function mountCollaboration({
     </div>
     <div data-feedback class="collaboration-feedback" role="status"></div>
     <div data-sign-inbox></div>
+    <section data-office-room hidden></section>
     <div data-run-view></div>
     <section class="collaboration-panel collaboration-deliverables" data-deliverables-view aria-label="${tr("collaboration.be331fb137")}" hidden>
       <div class="collaboration-panel-head"><h2>${tr("collaboration.be331fb137")}</h2></div>
@@ -372,6 +379,59 @@ export function mountCollaboration({
   const pooled = () => devices().filter((device) => pool.some((entry) => entry.device_id === device.id));
   const online = () => pooled().filter(deviceReady);
   const current = () => runs.find(({ id }) => id === activeRun);
+  let visiting, visitTimer, visitVersion = 0;
+  const exchange = mountExchange({
+    root, api, escapeHTML, deviceFor, deviceLabel, getProjects, deviceReady, openThread, refresh, toast,
+    create: () => openCreate("", true),
+    enter: async id => {
+      const scope = version;
+      const target = await api(runPath(id));
+      if (version === scope && visible) updateRun(target);
+    },
+    visit: id => readVisit(id, ++visitVersion),
+    remove: async id => {
+      const scope = version;
+      const target = await api(runPath(id));
+      if (version === scope && visible) openDelete(target);
+    },
+    update: run => updateRun(run,{select:false}),
+  });
+  function leaveVisit(reopen = true) {
+    ++visitVersion;
+    clearTimeout(visitTimer);
+    if (!visiting) return;
+    visiting = null;
+    activeTask = activeGate = "";
+    if (visible) {
+      render();
+      void refresh();
+      if (reopen) exchange.open();
+    }
+  }
+  async function readVisit(id, scope) {
+    clearTimeout(visitTimer);
+    try {
+      const next = await api("/api/office-exchange/visits/" + encodeURIComponent(id));
+      if (!visible || scope !== visitVersion) return;
+      if (!visiting) {
+        clearTimeout(pollTimer);
+        activeTask = activeGate = "";
+        chat.hide();
+      }
+      visiting = { ...next, visiting: true };
+      render();
+      visitTimer = setTimeout(() => readVisit(id, scope), 2400);
+    } catch (error) {
+      if (scope !== visitVersion) return;
+      leaveVisit(false);
+      toast(error.message);
+    }
+  }
+  const office = mountOffice({
+    root: root.querySelector("[data-office-room]"), api, readChatThread, renderChatApprovals, openThread,
+    deviceFor, deviceReady, statuses, renderDeliverable, escapeHTML, refresh, toast,
+    update: (run) => updateRun(run, { select: false }),
+  });
 
   function setupHint() {
     if (!devices().length) return tr("collaboration.aba590629d");
@@ -385,7 +445,11 @@ export function mountCollaboration({
 
   function scheduleRefresh() {
     clearTimeout(pollTimer);
-    if (!visible) return;
+    if (!visible || visiting) return;
+    if (current()?.office) {
+      pollTimer = setTimeout(() => void refresh(), activeStatuses.has(current().status) ? 1600 : 8000);
+      return;
+    }
     const scheduled = runs.flatMap((run) => (run.tasks || []).filter((task) => task.schedule));
     if (runs.some((run) => activeStatuses.has(run.status)) || scheduled.some((task) =>
       ["queued", "running", "approval"].includes(task.schedule_status))) {
@@ -410,7 +474,8 @@ export function mountCollaboration({
         const previous = current();
         signatures=inbox||[]; availableTeams=teamCatalog.teams||[];root.querySelector("[data-sign-inbox]").innerHTML=signingInbox(signatures);
           pool = poolResult.devices || [];
-        runs = runResult;
+        const cached = new Map(runs.map(run => [run.id,run]));
+        runs = runResult.map(run => cached.get(run.id)?.revision > run.revision ? cached.get(run.id) : run);
         loaded = true;
         if (!current()) {
           activeRun = runs[0]?.id || "";
@@ -442,7 +507,8 @@ export function mountCollaboration({
   }
 
   function render() {
-
+    root.classList.toggle("is-visiting", !!visiting);
+    root.querySelector(".exchange-visit-head").hidden = !visiting;
     createButton.disabled = !loaded;
     const runOptions = runs.length
       ? runs.map((run) => option(run.id, run.title, activeRun)).join("")
@@ -452,9 +518,27 @@ export function mountCollaboration({
       runList.dataset.options = runOptions;
     }
     runList.disabled = !runs.length;
-    const run = current();
-    renderDeliverables(run);
+    const run = visiting || current();
+    root.classList.toggle("has-office", !!run?.office);
+    renderDeliverables(run?.office ? null : run);
     deleteButton.disabled = !run;
+    if (run?.office) {
+      if (!runView.hidden) {
+        chat.hide();
+        selectedFingerprint = "";
+        runView.replaceChildren();
+        runView.hidden = true;
+        workflowObserver?.disconnect();
+        workflowVisibility?.disconnect();
+        paintWorkflowActivity = undefined;
+        workflowEdges = [];
+        syncWorkflowMotion();
+      }
+      if (visible) office.show(run);
+      return;
+    }
+    office.hide();
+    runView.hidden = false;
     if (activeTask && !run?.tasks?.some(({ id }) => id === activeTask)) activeTask = "";
     if (activeGate && !run?.gates?.some(({ id }) => id === activeGate)) activeGate = "";
     const { deliverables, ...runDetails } = run || {};
@@ -559,6 +643,7 @@ export function mountCollaboration({
   }
 
   function updateChat(run) {
+    if (run?.office || visiting || run?.tasks?.some(t => t.id===activeTask && t.office_guest)) {chat.hide(); return;}
     const modalSlot = dialog.open && draft?.runID === run?.id ? dialog.querySelector("[data-plan-chat]") : null;
     const chatSlot = modalSlot || runView.querySelector("[data-chat-slot]");
     if (chatSlot && chatRoot.parentElement !== chatSlot) chatSlot.append(chatRoot);
@@ -717,6 +802,7 @@ export function mountCollaboration({
   }
 
   function animateTransfers(previous, run) {
+    if (run?.office) return;
     if (!observeTransfers || !visible || paused || document.hidden || !previous || !run ||
         previous.id !== run.id || previous.revision > run.revision) return;
     const rooms = runView.querySelector(".collaboration-rooms");
@@ -766,7 +852,7 @@ export function mountCollaboration({
 
   function syncSessionActivity() {
     const run = current();
-    if (!visible || !run) return;
+    if (!visible || visiting || !run || run.office) return;
     const badgeByTask = new Map();
     const inventory = new Map();
     const coordinator = { ...run, id: "", status: run.coordinator_status || run.status };
@@ -952,7 +1038,11 @@ export function mountCollaboration({
       if (!stations.has(office.id)) stations.set(office.id, []);
       stations.get(office.id).push(task);
     }
-    const officeDetail = selected
+    const officeDetail = run.visiting || selected?.office_guest
+      ? selected && `<div class="exchange-shared-detail"><strong>${escapeHTML(selected.title)}</strong>
+        ${selected.office_guest ? `<span class="office-guest">${tr("exchange.badge")}</span> ${escapeHTML(run.flow_room?.contractors?.[selected.guest_seat]?.name || "")}` : ""}
+        <p>${escapeHTML(selected.result || statuses.get(selected.status) || "")}</p></div>`
+      : selected
       ? preparing && selected.role !== "coordinator" ? renderDetails(selected, true) : '<div data-chat-slot></div>'
       : "";
     const done = tasks.filter((task) => task.status === "completed").length;
@@ -971,7 +1061,10 @@ export function mountCollaboration({
     const office = `<section class="collaboration-panel collaboration-office" aria-label="${officeTitle}">
         <div class="collaboration-panel-head">
           <h2>${officeTitle}</h2>
-          <div class="collaboration-actions">
+          <div class="collaboration-actions" ${run.visiting ? "hidden" : ""}>
+            ${!run.flow_room ? `<button class="secondary" type="button" data-action="enable-flow-room">${tr("exchange.legacy")}</button>` : ""}
+            ${run.flow_room && ["draft","failed"].includes(run.status) && (run.flow_room.members.length > 1 || tasks.some(t=>t.office_guest)) ?
+              `<button class="secondary" type="button" data-action="flow-assign">${tr("exchange.assign")}</button>` : ""}
             <button class="secondary" type="button" data-action="station-profile">${tr("collaboration.a7005639c5")}</button>
             <span class="fine">${tasks.length + 1} ${tr(tasks.length ? "collaboration.9ea6952e63" : "office.station")}</span>
             <button class="secondary" type="button" data-action="motion">${paused ? tr("collaboration.ba51e0ff82") : tr("collaboration.2606b4fc61")}</button>
@@ -984,6 +1077,13 @@ export function mountCollaboration({
         ${officeDetail ? `<div data-office-detail>${officeDetail}</div>` : ""}
       </section>`;
     const workflow = tasks.length ? renderWorkflow(run, preparing) : "";
+    if (run.visiting) {
+      return `<section class="collaboration-card collaboration-banner"><div class="collaboration-head">
+        <h2 class="collaboration-run-name">${escapeHTML(run.title)}</h2>${badge(run.status)}</div>
+        <p class="collaboration-goal">${escapeHTML(run.goal)}</p></section>${office}${workflow}
+        <section class="collaboration-panel"><div class="collaboration-task-list">${graph}</div></section>
+        ${run.summary ? `<p class="exchange-message">${escapeHTML(run.summary)}</p>` : ""}`;
+    }
     const showDetails = selected && (!preparing || selected.role === "coordinator");
     return `
       <section class="collaboration-card collaboration-banner">
@@ -1311,7 +1411,8 @@ export function mountCollaboration({
           <span class="collaboration-station-info"><strong>${escapeHTML(role)}${tr("office.sessionSuffix")}</strong>${planned ? badge("planned") : badge(task.status, monitoring ? tr("collaboration.3bb1a69df1") : undefined, task.status === "completed" ? task.id : undefined)}
             <small>${collaborationPersonName(avatarKey)}</small>
             ${coordinator ? "" : `<small title="${escapeHTML(task.title)}">${escapeHTML(task.title)}</small>`}
-            <small title="${escapeHTML(deviceName(task.device_id))}">${escapeHTML(deviceName(task.device_id))}</small>
+            ${task.office_guest ? `<small><span class="office-guest">${tr("exchange.badge")}</span> ${escapeHTML(run.flow_room?.contractors?.[task.guest_seat]?.name || "")}</small>` :
+              run.visiting ? "" : `<small title="${escapeHTML(deviceName(task.device_id))}">${escapeHTML(deviceName(task.device_id))}</small>`}
           </span>
         </button>`;
       }).join("")}</div>
@@ -1320,7 +1421,10 @@ export function mountCollaboration({
 
   function renderTaskRow(task, tasks, preparing) {
     const coordinator = task.role === "coordinator";
-    const role = stationIdentity(current(), task).name;
+    const run = visiting || current();
+    const role = stationIdentity(run, task).name;
+    const target = task.office_guest ? tr("exchange.badge") + " · " + (run.flow_room?.contractors?.[task.guest_seat]?.name || "") :
+      visiting ? "" : deviceName(task.device_id);
     const titles = (task.dependencies || []).map((id) => tasks.find((other) => other.id === id)?.title).filter(Boolean);
     const dependency = coordinator ? tr("collaboration.8e42af19bc") : titles.length
       ? `${tr("collaboration.7767404865")} ${titles.join("、")}${titles.length > 1 ? `（${dependencyModes.get(task.dependency_mode) || dependencyModes.get("all")}）` : ""}`
@@ -1329,7 +1433,7 @@ export function mountCollaboration({
     return `<button class="collaboration-row" type="button" data-task="${escapeHTML(task.id)}" aria-pressed="${task.id === activeTask}">
       <span class="collaboration-row-info">
         <strong>${escapeHTML(task.title)}</strong>
-        <small>${escapeHTML(role)} · ${escapeHTML(deviceName(task.device_id))}</small>
+        <small>${escapeHTML(role)}${target ? " · " + escapeHTML(target) : ""}</small>
         <small>${escapeHTML(dependency)}</small>
         ${wait ? `<small class="collaboration-task-wait">${escapeHTML(wait)}</small>` : ""}
       </span>
@@ -2642,7 +2746,7 @@ export function mountCollaboration({
     }
   }
 
-  function openCreate(selectedTeam = "") {
+  function openCreate(selectedTeam = "", preferOffice = false) {
     const choices = online();
     if (!choices.length && !pendingCreate?.uncertain) {
       openPool();
@@ -2661,6 +2765,12 @@ export function mountCollaboration({
         <button class="text-button" type="button" data-action="reload-templates" hidden>${tr("collaboration.527fdc550a")}</button>
       </div>
       <label>${tr("collaboration.99ea8470fa")}<input name="title" required maxlength="80" value="${escapeHTML(saved?.title)}" placeholder="${tr("collaboration.b8a882abac")}"></label>
+      <p class="fine" data-office-intro hidden>${tr("office.intro")}</p>
+      <section class="exchange-create"><div class="exchange-flags">
+        <label><input type="checkbox" name="outsourcing" ${saved?.outsourcing===false ? "" : "checked"}> ${tr("exchange.open")}</label>
+        <label><input type="checkbox" name="allow_visits" ${saved?.allow_visits ? "checked" : ""}> ${tr("exchange.allowVisits")}</label>
+      </div><p class="fine" data-public-hint></p></section>
+      <fieldset data-workflow-only class="workflow-create">
       <label>${tr("collaboration.954dac7b50")}<textarea name="goal" required rows="4" maxlength="4000">${escapeHTML(saved?.goal)}</textarea></label>
       <label>${tr("collaboration.8845ebefcc")}<select name="team_id">${option("", tr("collaboration.491c7d1cc6"), "")}</select></label>
       <details class="catalog-find"><summary>${tr("browse.findTemplate")}</summary>${catalogBar("team")}
@@ -2671,15 +2781,20 @@ export function mountCollaboration({
       <div class="fine" data-create-roster></div>
       <details><summary>${tr("steps.batch")}</summary><label>${tr("steps.batchNames")}<textarea data-batch-lines rows="3"></textarea></label><label>${tr("steps.upload")}<input type="file" data-batch-files multiple accept=".txt,.md,.csv,.json,.tsv,.log"></label><p class="fine">${tr("steps.batchSize")}</p></details>
       ${limitFields(saved)}
+      </fieldset>
       ${accessField(accessMode)}
       ${coordinatorFields(deviceID, projectID, saved?.thread_id, saved?.model_config?.overall, true)}
-      <details><summary>${tr("collaboration.f2aa6dd342")}</summary>
+      <div data-workflow-only><details><summary>${tr("collaboration.f2aa6dd342")}</summary>
         <div data-role-models>${tr("collaboration.0ac6d0f230")}</div>
         <p class="fine" data-create-empty hidden>${tr("collaboration.792031a171")}</p>
       </details>
-      <p class="fine">${tr("collaboration.492a8177a8")}</p>`, tr("collaboration.f891827be7"));
+      <p class="fine">${tr("collaboration.492a8177a8")}</p></div>`, tr("collaboration.f891827be7"));
     updateAccessHint(dialog.querySelector("form"));
     void loadCreateRoles(saved);
+    if (preferOffice && !saved) {
+      const field = dialog.querySelector('[name="template_id"]');
+      field.innerHTML = option("office",tr("office.mode"),"office");
+    }
     renderTemplateField();
     if (!templates) void loadTemplates();
     if (pendingCreate?.uncertain) confirmCreateReceipt();
@@ -2695,11 +2810,35 @@ export function mountCollaboration({
     const unavailable = !selected && current !== defaultTemplate.id;
     const entries = options.map(({ id, name }) => option(id, name, current)).join("");
     field.innerHTML = entries + (unavailable ? option(current, tr("collaboration.439ac18260"), current) : "");
+    updateCreateMode(field.form);
     const status = dialog.querySelector("#collaboration-template-status");
     status.textContent = templateRead ? tr("collaboration.c500eb769b") : templateError
       ? templates?.length ? tr("collaboration.9a4be4f47b") : tr("collaboration.b3dba2d165")
       : "";
     dialog.querySelector('[data-action="reload-templates"]').hidden = !templateError || !!templateRead || !!pendingCreate?.uncertain;
+  }
+
+  function updateCreateMode(form) {
+    const office = form.elements.template_id.value === "office";
+    const e = form.elements;
+    if (!pendingCreate?.uncertain && !form.dataset.permissionEdited && !pendingCreate?.body) {
+      e.access_mode.value = office ? taskScopedAccess : fullAccess;
+      updateAccessHint(form);
+    }
+    if (!e.outsourcing.checked) e.allow_visits.checked = false;
+    e.allow_visits.disabled = !e.outsourcing.checked;
+    form.querySelector("[data-public-hint]").textContent = !e.outsourcing.checked ? "" :
+      tr("exchange.blurb") + (e.allow_visits.checked ? " " + tr(office ? "exchange.visitHint" : "exchange.flowVisits") : "");
+    for (const group of form.querySelectorAll("[data-workflow-only]")) {
+      group.hidden = office;
+      if (group.tagName === "FIELDSET") group.disabled = office;
+    }
+    form.querySelector("[data-office-intro]").hidden = !office;
+    const thread = form.elements.thread_id;
+    thread.closest("label").hidden = office;
+    if (office) thread.value = "";
+    if (pendingCreate?.uncertain) return;
+    form.querySelector('button[type="submit"]').textContent = tr(office ? "office.join" : "collaboration.f891827be7");
   }
 
   function loadTemplates() {
@@ -3103,7 +3242,8 @@ export function mountCollaboration({
   function openDelete(run) {
     pendingAction = { run, action: "delete" };
     editor("delete", tr("collaboration.03c642d793"),
-      `<p>${tr("app.2f9daa8289")} <strong>${escapeHTML(run.title)}</strong> ${tr("collaboration.1735bfcb07")}</p><p class="fine">${tr("collaboration.f33308b211")}</p>`,
+      `<p>${tr("app.2f9daa8289")} <strong>${escapeHTML(run.title)}</strong> ${tr("collaboration.1735bfcb07")}</p><p class="fine">${tr("collaboration.f33308b211")}</p>
+      ${(run.office || run.flow_room) && !runs.some(r => r.id!==run.id && (r.office || r.flow_room)) ? `<p class="exchange-error">${tr("exchange.lastOffice")}</p>` : ""}`,
       tr("collaboration.a3ea3c17b4"));
   }
 
@@ -3264,7 +3404,15 @@ export function mountCollaboration({
     }
     if (kind === "create") {
       const body = pendingCreate?.uncertain ? pendingCreate.body : Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
-      if(!pendingCreate?.uncertain){
+      const isOffice = body.template_id === "office";
+      if (!pendingCreate?.uncertain) {
+        body.outsourcing = form.elements.outsourcing.checked;
+        body.allow_visits = body.outsourcing && form.elements.allow_visits.checked;
+      }
+      if (isOffice && !pendingCreate?.uncertain) {
+        body.goal = body.team_id = body.thread_id = "";
+      }
+      if(!isOffice && !pendingCreate?.uncertain){
         const batch=form.querySelector("[data-batch-lines]").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(name=>({name:name.slice(0,80),text:name}));
         const files=[...form.querySelector("[data-batch-files]").files];
         if(batch.length+files.length>100 || files.some(f=>f.size>16000) || files.reduce((a,f)=>a+f.size,0)>96000)return editorError(tr("steps.batchSize"));
@@ -3272,7 +3420,7 @@ export function mountCollaboration({
         if(batch.length)body.batch=batch;
       }
       body.max_minutes=Number(body.max_minutes || 0);body.max_dispatch=Number(body.max_dispatch || 0);
-      if (!body.title || !body.goal) return editorError(tr("collaboration.2077eeb762"));
+      if (!body.title || !isOffice && !body.goal) return editorError(tr("collaboration.2077eeb762"));
       if (textSize(body.title) > 300 || textSize(body.goal) > 8000) return editorError(tr("collaboration.6a8622ddf5"));
       if (!pendingCreate?.uncertain) {
         if (!online().some(({ id }) => id === body.device_id)) return editorError(tr("collaboration.a88dfe3999"));
@@ -3284,16 +3432,16 @@ export function mountCollaboration({
           return editorError(tr("collaboration.71d548ef5c"));
         }
         if (body.team_id) body.allow_additional_roles = form.querySelector("[data-create-additional]").checked;
-        const leader = !body.team_id && form.querySelector("[data-coordinator-role]")?.value;
+        const leader = !isOffice && !body.team_id && form.querySelector("[data-coordinator-role]")?.value;
         if (leader) body.coordinator_role = leader;
         const refs = {};
-        for (const field of body.team_id ? [] : form.querySelectorAll("[data-role-model]:not([hidden]) [data-role-choice]")) {
+        for (const field of isOffice || body.team_id ? [] : form.querySelectorAll("[data-role-model]:not([hidden]) [data-role-choice]")) {
           if (field.value) refs[field.dataset.roleChoice] = profileReference(field.value);
         }
         if (Object.keys(refs).length) body.roles = refs;
         const overall = selectedModel(form.querySelector("[data-model-device]"));
         const overrides = {};
-        for (const row of body.team_id ? [] : form.querySelectorAll("[data-role-model]:not([hidden])")) {
+        for (const row of isOffice || body.team_id ? [] : form.querySelectorAll("[data-role-model]:not([hidden])")) {
           if (row.querySelector("[data-role-model-mode]").value === "custom") {
             overrides[row.dataset.roleModel] = selectedModel(row.querySelector("[data-model-device]"));
           }
@@ -3318,7 +3466,7 @@ export function mountCollaboration({
         } else {
           pendingCreate = undefined;
           for (const field of dialog.querySelectorAll("input, select, textarea")) field.disabled = false;
-          button.textContent = tr("collaboration.f891827be7");
+          updateCreateMode(form);
           editorSaveError(error);
         }
       });
@@ -3348,12 +3496,15 @@ export function mountCollaboration({
 
   root.addEventListener("change", (event) => {
     const input = event.target;
+    if (["template_id","outsourcing","allow_visits"].includes(input.name) && input.form?.dataset.form === "create") updateCreateMode(input.form);
+    if (input.name === "access_mode" && input.form?.dataset.form === "create") input.form.dataset.permissionEdited = "true";
     if (draft && input.closest('[data-form="plan"]')) draft.dirty = true;
     if (input === runList) {
       activeRun = runList.value;
       activeTask = "";
       activeGate = "";
       render();
+      scheduleRefresh();
       return;
     }
     if (input.matches("[data-role-model-mode]")) {
@@ -3461,7 +3612,7 @@ export function mountCollaboration({
     updateChat(current());
   });
   document.addEventListener("click", (event) => {
-    if (!visible || activeTask === null || dialog.open) return;
+    if (!visible || activeTask === null || dialog.open || current()?.office) return;
     // A station or task-row click may replace its DOM before the event reaches the document.
     const insideSession = event.composedPath().some(el => el.matches?.(
       '.collaboration-room, [data-office-detail], button[data-task], [data-action="station-profile"], dialog',
@@ -3477,6 +3628,23 @@ export function mountCollaboration({
     if (!button || busy) return;
     const run = current();
     const action = button.dataset.action;
+    if (visiting) {
+      if (button.hasAttribute("data-leave")) leaveVisit();
+      else if (button.dataset.task !== undefined) { activeTask = button.dataset.task; activeGate = ""; render(); }
+      else if (button.dataset.gate) { activeGate = button.dataset.gate; render(); }
+      return;
+    }
+    if (action === "enable-flow-room" && run) {
+      await actionWithButton(button, tr("exchange.saving"), async valid => {
+        const result = await api("/api/office-exchange/rooms/" + encodeURIComponent(run.id), {method:"PUT",body:{open:false,revision:run.revision}});
+        if (valid()) {updateRun(result);exchange.open();}
+      },error=>toast(error.message));
+      return;
+    }
+    if (action === "flow-assign" && run) {
+      try {await exchange.assign(run.id,"",activeTask);} catch (error) {toast(error.message);}
+      return;
+    }
     if(action==="batch-redo" && run){runOperationDialog(run,"redo",button);return;}
     if(action==="sign-invite" && run){inviteSigners(run,run.tasks.find(t=>t.id===button.dataset.step));return;}
     if(action==="sign-vote"){
@@ -3723,6 +3891,7 @@ export function mountCollaboration({
   function show() {
     visible = true;
     root.hidden = false;
+    exchange.watch(true);
     pixels.setPaused(paused, { allowReducedMotion });
     render();
     syncWorkflowMotion();
@@ -3731,6 +3900,10 @@ export function mountCollaboration({
 
   function hide() {
     visible = false;
+    leaveVisit(false);
+    exchange.watch(false);
+    exchange.hide();
+    office.hide();
     observeTransfers = false;
     root.hidden = true;
     if (dialog.open) dialog.close();
@@ -3743,6 +3916,8 @@ export function mountCollaboration({
 
   function reset() {
     hide();
+    exchange.paintButton(0);
+    office.reset();
     version++;
     loaded = false;
     loadError = "";
@@ -3770,5 +3945,8 @@ export function mountCollaboration({
   }
 
   render();
-  return { show, hide, refresh, reset, syncSessionActivity, refreshChatApprovals: chat.refreshApprovals };
+  return { show, hide, refresh, reset, syncSessionActivity, refreshChatApprovals(event) {
+    chat.refreshApprovals(event);
+    office.refreshApprovals(event);
+  } };
 }

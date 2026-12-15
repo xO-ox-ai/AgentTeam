@@ -101,7 +101,7 @@ func (s *Server) collaborationOperation(w http.ResponseWriter, r *http.Request, 
 		fail(w, 404, "协作不存在")
 		return
 	}
-	if in.Revision != run.Revision {
+	if run.Office != nil || in.Revision != run.Revision {
 		fail(w, 409, "Run changed. Refresh and try again / 协作已更新，请刷新")
 		return
 	}

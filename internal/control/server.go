@@ -202,6 +202,19 @@ func New(cfg Config) (*Server, error) {
 	mux.HandleFunc("GET /api/collaborations", s.authorized(s.collaborations))
 	mux.HandleFunc("POST /api/collaborations", s.authorized(s.collaborations))
 	mux.HandleFunc("GET /api/collaborations/{id}", s.authorized(s.collaboration))
+	mux.HandleFunc("POST /api/collaborations/{id}/office/members", s.authorized(s.addOfficeMember))
+	mux.HandleFunc("PUT /api/collaborations/{id}/office/members/{member}", s.authorized(s.editOfficeMember))
+	mux.HandleFunc("DELETE /api/collaborations/{id}/office/members/{member}", s.authorized(s.dismissOfficeMember))
+	mux.HandleFunc("POST /api/collaborations/{id}/office/messages", s.authorized(s.sendOfficeMessage))
+	mux.HandleFunc("PUT /api/collaborations/{id}/office/timer", s.authorized(s.officeTimer))
+	mux.HandleFunc("GET /api/office-exchange", s.authorized(s.officeExchange))
+	mux.HandleFunc("GET /api/office-exchange/visits/{visit}", s.authorized(s.visitOffice))
+	mux.HandleFunc("GET /api/office-exchange/visits/{visit}/media/{key}", s.authorized(s.visitOfficeMedia))
+	mux.HandleFunc("PUT /api/office-exchange/pool", s.authorized(s.saveOfficePool))
+	mux.HandleFunc("PUT /api/office-exchange/rooms/{id}", s.authorized(s.setOfficeVisibility))
+	mux.HandleFunc("PUT /api/office-exchange/rooms/{id}/tasks/{task}", s.authorized(s.delegateFlowTask))
+	mux.HandleFunc("POST /api/office-exchange/offers", s.authorized(s.offerOfficeSession))
+	mux.HandleFunc("POST /api/office-exchange/offers/{id}", s.authorized(s.officeLoanAction))
 	mux.HandleFunc("PATCH /api/collaborations/{id}", s.authorized(s.collaboration))
 	mux.HandleFunc("DELETE /api/collaborations/{id}", s.authorized(s.deleteCollaboration))
 	mux.HandleFunc("POST /api/collaborations/{id}/revise", s.authorized(s.reviseCollaboration))
@@ -256,7 +269,7 @@ func New(cfg Config) (*Server, error) {
 	mux.HandleFunc("POST /cloud/environment/{device}/validate", s.validate)
 	mux.HandleFunc("GET /relay/{device}", s.executorSocket)
 	if cfg.Web != nil {
-		for _, route := range []string{"/{$}", "/index.html", "/en/messages.json", "/zh-CN/messages.json", "/browser.js", "/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/collaboration.js", "/collaboration-chat.js", "/collaboration-json.js", "/collaboration-catalog.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/windows-bind.json", "/en/windows-bind.json", "/zh-CN/windows-bind.json", "/style.css", "/brand/{asset}"} {
+		for _, route := range []string{"/{$}", "/index.html", "/en/messages.json", "/zh-CN/messages.json", "/browser.js", "/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/collaboration.js", "/collaboration-office.js", "/collaboration-exchange.js", "/collaboration-office.css", "/collaboration-exchange.css", "/collaboration-chat.js", "/collaboration-json.js", "/collaboration-catalog.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/windows-bind.json", "/en/windows-bind.json", "/zh-CN/windows-bind.json", "/style.css", "/brand/{asset}"} {
 			mux.Handle("GET "+route, cfg.Web)
 		}
 	}

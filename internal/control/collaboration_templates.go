@@ -5,7 +5,10 @@ import (
 	"net/http"
 )
 
-const defaultCollaborationTemplateID = "default"
+const (
+	defaultCollaborationTemplateID = "default"
+	officeTemplateID               = "office"
+)
 
 // Templates may build their own planning prompt and add validation rules. All
 // templates use the common target, access, task, and dependency validation.
@@ -21,7 +24,8 @@ type collaborationTemplate struct {
 }
 
 var collaborationTemplates = []collaborationTemplate{
-	{ID: defaultCollaborationTemplateID, Name: "默认模板", planPrompt: (*Server).collaborationPlanPromptLocked},
+	{ID: defaultCollaborationTemplateID, Name: "预定流程模式", planPrompt: (*Server).collaborationPlanPromptLocked},
+	{ID: officeTemplateID, Name: "办公室模式", planPrompt: (*Server).officePlanPromptLocked},
 	{ID: "program", Name: "程序", legacy: true, planPrompt: func(s *Server, run *collaborationRun, online map[string]bool) string {
 		return s.collaborationPlanPromptLocked(run, online) + "\n这是程序开发协作。根据用户的目标和已有代码规划改动，标明影响的模块、接口和可执行的验收条件。按真实依赖安排实现、自动化测试及必要的独立代码评审。同一工作区中的并发任务避免写入相同文件。"
 	}, taskInstructions: func(_ *collaborationRun, _ *collaborationTask) string {
@@ -51,9 +55,15 @@ func findCollaborationTemplate(id string) (collaborationTemplate, bool) {
 
 func (s *Server) listCollaborationTemplates(w http.ResponseWriter, r *http.Request, _ browserSession) {
 	var available []collaborationTemplate
+	messages := l10n.Messages(l10n.Language(r))
 	for _, template := range collaborationTemplates {
 		if !template.legacy {
-			template.Name = l10n.Messages(l10n.Language(r))["collaboration.6ad2cb082c"]
+			switch template.ID {
+			case defaultCollaborationTemplateID:
+				template.Name = messages["collaboration.6ad2cb082c"]
+			case officeTemplateID:
+				template.Name = messages["office.mode"]
+			}
 			available = append(available, template)
 		}
 	}

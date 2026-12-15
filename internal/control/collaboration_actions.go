@@ -21,6 +21,9 @@ func collaborationActions(run *collaborationRun) []string {
 		}
 		return []string{"cancel"}
 	case "failed":
+		if run.Office != nil {
+			return nil
+		}
 		for _, task := range run.Tasks {
 			if task.Status != "completed" && task.Status != "skipped" {
 				return []string{"edit", "retry"}
@@ -56,11 +59,19 @@ func (s *Server) deleteCollaboration(w http.ResponseWriter, r *http.Request, ses
 		fail(w, http.StatusNotFound, "协作不存在")
 		return
 	}
+	if run.Loan != nil && s.loanStateLocked(run) != "closed" {
+		fail(w, 409, "请先收回外包会话")
+		return
+	}
 	if reason := collaborationDeletionConflict(run); reason != "" {
 		fail(w, http.StatusConflict, reason)
 		return
 	}
 	delete(s.store.data.Collaborations, id)
+	var linked map[string]*collaborationRun
+	if run.listing() != nil && run.Loan == nil && !s.hasOfficeLocked(run.Group) {
+		linked = s.closeOfficeLoansLocked(run.Group)
+	}
 	var createKey string
 	if run.CreateRequestID != "" {
 		createKey = collaborationCreateKey(run.Group, run.CreateRequestID)
@@ -71,9 +82,15 @@ func (s *Server) deleteCollaboration(w http.ResponseWriter, r *http.Request, ses
 	}
 	if err := s.store.saveLocked(); err != nil {
 		s.store.data.Collaborations[id] = run
+		for key, previous := range linked {
+			s.store.data.Collaborations[key] = previous
+		}
 		delete(s.store.data.DeletedCollaborationCreates, createKey)
 		fail(w, http.StatusInternalServerError, "删除协作记录失败，请刷新后重试")
 		return
+	}
+	if run.listing() != nil {
+		s.wakeCollaborationScheduler()
 	}
 	if err := os.RemoveAll(s.archiveDirectory(run.Group, run.ID)); err != nil {
 		fail(w, 500, "记录已删除，但归档清理失败")
@@ -116,6 +133,7 @@ func collaborationDeletionConflict(run *collaborationRun) string {
 func (s *Server) collaborationAction(w http.ResponseWriter, r *http.Request, session browserSession) {
 	var input struct {
 		Action         string          `json:"action"`
+		OfficeSession  string          `json:"office_session,omitempty"`
 		Revision       int             `json:"revision"`
 		DeviceID       string          `json:"device_id,omitempty"`
 		ProjectID      string          `json:"project_id,omitempty"`
@@ -140,7 +158,8 @@ func (s *Server) collaborationAction(w http.ResponseWriter, r *http.Request, ses
 		return
 	}
 	if !slices.Contains(collaborationActions(run), input.Action) || input.Action == "edit" ||
-		(input.Action != "cancel" && input.Revision != run.Revision) {
+		input.Action != "cancel" && input.Revision != run.Revision ||
+		input.Action == "cancel" && run.Office != nil && input.OfficeSession != run.Office.SessionID {
 		s.store.mu.Unlock()
 		fail(w, 409, "协作状态已更新，请刷新后查看当前可用操作")
 		return
@@ -156,6 +175,10 @@ func (s *Server) collaborationAction(w http.ResponseWriter, r *http.Request, ses
 	case "stop_schedules":
 		stopCollaborationSchedules(&copy)
 	case "cancel":
+		if copy.Office != nil {
+			stopOffice(&copy, false)
+			break
+		}
 		copy.CancelRequested = true
 		stopCollaborationSchedules(&copy)
 		for i := range copy.Tasks {
@@ -261,6 +284,9 @@ func (s *Server) prepareCollaborationRetryLocked(run *collaborationRun) error {
 		if task.Status == "unknown" || task.Status == "running" {
 			return errors.New("尚有轮次待确认，请先核对进度")
 		}
+		if task.GuestSeat != "" && (run.FlowRoom == nil || !slices.Contains(run.FlowRoom.Members, task.GuestSeat)) {
+			return errors.New("请在外包区重新分配未完成的外包任务")
+		}
 		task.ThreadID = s.collaborationRetryThreadLocked(task.DeviceID, task.ThreadID)
 		if _, err := s.collaborationTargetLocked(run.Group, task.DeviceID, task.ProjectID, task.ThreadID, false); err != nil {
 			return err
@@ -269,6 +295,10 @@ func (s *Server) prepareCollaborationRetryLocked(run *collaborationRun) error {
 		attempts := task.Attempts
 		old := *task
 		*task = newCollaborationTasks([]collaborationTaskSpec{task.collaborationTaskSpec})[0]
+		if old.GuestSeat != "" {
+			task.inheritContract(&old)
+			task.GuestRequest = uuid()
+		}
 		task.BatchIndex, task.Blind, task.JoinChildren = old.BatchIndex, old.Blind, old.JoinChildren
 		task.Attempts = attempts
 		if run.Started && !run.ScheduleStopRequested {
@@ -304,8 +334,13 @@ func (s *Server) reconcileCollaboration(w http.ResponseWriter, r *http.Request, 
 			unresolved = true
 			continue
 		}
-		task.Status, task.Error, task.Result = status, "", trimCollaborationText(result, collaborationResultLimit)
+		task.Status, task.Error, task.Result = status, "", trimCollaborationText(result, run.resultLimit())
 		s.applyDeliveryStatus(run, task)
+		if run.Office != nil {
+			s.store.mu.Lock()
+			s.finishOfficeTaskLocked(run, i)
+			s.store.mu.Unlock()
+		}
 		if status == "failed" {
 			task.Error = "已确认原轮次结束。点击重试继续未完成任务"
 		}
@@ -336,6 +371,12 @@ func (s *Server) reconcileCollaboration(w http.ResponseWriter, r *http.Request, 
 		run.Error = "仍有终端轮次待确认。请打开相关会话核对是否正在执行，终端恢复后再核对进度"
 	} else if run.CancelRequested {
 		settleCollaborationCancel(run)
+	} else if run.Status == "unknown" && run.Office != nil {
+		if len(run.Tasks) == 0 {
+			run.Status, run.Error = "failed", "协调终端有上一次执行的状态待确认"
+		} else {
+			run.Status, run.Error = "running", ""
+		}
 	} else if run.Status == "unknown" {
 		run.Status, run.Error = "failed", "已结束核对。点击重试继续未完成任务"
 	}
@@ -350,7 +391,7 @@ func (s *Server) reconcileCollaboration(w http.ResponseWriter, r *http.Request, 
 		fail(w, 500, "无法保存核对结果，请稍后再试")
 		return
 	}
-	if run.Status == "completed" {
+	if run.Status == "completed" || run.Office != nil {
 		s.wakeCollaborationScheduler()
 	}
 	writeJSON(w, 200, s.collaborationViewLocked(run))

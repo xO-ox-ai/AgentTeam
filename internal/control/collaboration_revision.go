@@ -135,6 +135,10 @@ func (s *Server) applyCollaborationRevisionLocked(run *collaborationRun, status,
 		failCollaborationRevision(run, "协调者返回的分工草案无法应用")
 		return
 	}
+	if err := copy.keepFlowAssignments(run.Tasks, copy.Tasks); err != nil {
+		failCollaborationRevision(run, err.Error())
+		return
+	}
 	run.Tasks = copy.Tasks
 	run.Gates = copy.Gates
 	run.DraftFeedback = fmt.Sprintf("已更新分工，共 %d 项任务。可以继续调整，或确认开始协作。", len(plan.Tasks))

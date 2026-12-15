@@ -4,6 +4,19 @@
 
 项目在办公室的电脑上，也可以从浏览器接着聊。遇到跨岗位的任务，给小队一个目标，审核分工，再点开像素办公室里的角色查看进展。服务部署在你自己的服务器上，每台电脑使用自己的 Codex 和模型服务。
 
+### 0.2.9 更新 · 办公室模式
+
+打开「Agent 小队 → 新建协作」。选「办公室模式」进入群聊，选「预定流程模式」沿用原有的分工、审核和任务依赖流程。
+
+![前端员工直接询问后端日期规则，收到回复后回到原会话继续工作](docs/screenshots/office-chat-zh-CN.png)
+
+- 从已有角色中「招聘员工」，在像素工位旁改名、编辑、导入和导出模板。每间办公室只有一位总经理秘书，负责接收未点名的消息。
+- 输入 `@` 选择员工。`@全体` 不含秘书，包含外包员工。员工可以直接向同事提问，获得答复后回到自己的会话继续工作。
+- 点击头像查看会话详情，转发成果、请原作者修改，或预览和下载图片、视频。倒计时和急停同时覆盖正在执行和排队的工作。
+- 两种模式共用「外包区」。可以出借空闲会话、接收外包员工，也可以给流程中的单次任务单独填写外发说明。出借方核对任务后接单，自行选择交付的文字和文件。
+
+新建房间默认展示名称、人数和活动状态。「允许参观」默认关闭，开启后其他房主可只读查看历史、进度、结果和归档媒体。旧流程保持私有，可单独开启。[办公室、流程与外包区说明](docs/office-mode.zh-CN.md)
+
 ![协调员、写作和评审一起准备试玩说明](docs/screenshots/pixel-office.png)
 
 ### 把一次好用的分工留给下一次
@@ -16,7 +29,7 @@
 
 在「固定小队」里预览、创建或编辑小队模板。本次协作用哪支小队，请在「新建协作」的工作目标下方选择。
 
-### 0.2.8 更新
+### 查找角色与审核流程
 
 在「Agent 小队 → 设置」中，可按名字或职责搜索角色，也能用成员或流程步骤搜索小队。收藏会置顶，隐藏后可从「已隐藏」恢复。偏好随账号保存，不影响已保存的协作或自动组队。
 
@@ -55,7 +68,7 @@
 **Docker Hub** 提供已构建的 Linux AMD64 镜像。[查看镜像标签](https://hub.docker.com/r/xooooxx/agentteam/tags)
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.8
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.9
 ```
 
 **Docker Compose** 会从源码构建镜像，并将工作区保存在命名卷中。
@@ -68,12 +81,12 @@ docker compose up -d --build
 
 打开 `http://127.0.0.1:8080`，输入用户名与至少 12 个字符的密码，点击“创建账号”。
 
-**Docker 离线部署**适合不能直接拉取镜像的内网服务器。下载 Linux AMD64 镜像和校验文件，在下载目录运行以下命令。[镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.8)
+**Docker 离线部署**适合不能直接拉取镜像的内网服务器。下载 Linux AMD64 镜像和校验文件，在下载目录运行以下命令。[镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.9)
 
 ```sh
-sha256sum -c agentteam-0.2.8-linux-amd64.tar.sha256
-docker load -i agentteam-0.2.8-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.8
+sha256sum -c agentteam-0.2.9-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.9-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.9
 ```
 
 **源码运行**需要 Go 1.26 或更新版本。在项目目录运行 `go run ./cmd/agentteam`，或用 `go build -trimpath -o agentteam ./cmd/agentteam` 编译独立程序。网页资源已随程序内置。
@@ -130,7 +143,7 @@ Windows 支持桌面安装和兼容的原生 `codex.exe`。只有 CLI 时，脚�
 1. **启动容器。** 使用 Compose 时，将上表中的参数填入项目的 `.env`，执行 `docker compose up -d --build`。只有内网 IP 时也可以复制下面的 Docker Run 命令。
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.8
+docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.9
 ```
 
 2. **打开管理网页。** 已有受信任域名时，直接打开域名。使用内建 HTTPS 时，在 Docker 服务器执行下面的命令，把打印出的命令复制到打开网页的电脑上，用 PowerShell 执行。Mac 或 Linux 将末尾的 `windows` 换成 `macos` 或 `linux`。命令会将本次部署的根证书加入浏览器电脑的用户或系统信任库。随后打开 `https://192.168.1.10:8443`。使用 Compose 时改用 `docker compose exec -T agentteam agentteam-entrypoint browser-trust windows`。如果单位管理的浏览器使用单独的信任库，可用 `docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt` 导出公开根证书并导入浏览器。

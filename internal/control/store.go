@@ -104,6 +104,7 @@ type Request struct {
 	PayloadHash     string    `json:"payload_hash"`
 }
 type diskState struct {
+	OfficePools                 map[string]officePool                `json:"office_pools,omitempty"`
 	CLIReplies                  map[string]terminalCLIReply          `json:"cli_replies,omitempty"`
 	ProjectDecisions            map[string][]projectDecision         `json:"project_decisions,omitempty"`
 	AccountRoles                map[string]map[string]roleTemplate   `json:"account_roles,omitempty"`
@@ -283,6 +284,7 @@ func (s *Store) saveLocked() error {
 	view.RoleTemplates = s.data.RoleTemplates
 	view.HistoryRanges = s.data.HistoryRanges
 	view.CollaborationPools = s.data.CollaborationPools
+	view.OfficePools = s.data.OfficePools
 	view.Collaborations = s.data.Collaborations
 	view.DeletedCollaborationCreates = s.data.DeletedCollaborationCreates
 	for id, d := range s.data.Devices {

@@ -198,6 +198,8 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	var steerSeen, steerImageSeen atomic.Bool
 	var collaborationPlan, visualizationReply atomic.Pointer[string]
 	var collaborationStart atomic.Int32
+	var officeStart atomic.Int32
+	var directReplySeen atomic.Bool
 	var collaborationEffortSeen atomic.Bool
 	steerGate, steerEntered := make(chan struct{}), make(chan struct{})
 	stopEntered, stopRelease := make(chan struct{}, 1), make(chan struct{})
@@ -218,6 +220,19 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 			reply = strings.Repeat("large-history-fixture-", 110000)
 		}
 		modelBody, _ := io.ReadAll(r.Body)
+		if start := officeStart.Load(); start > 0 {
+			switch call - start {
+			case 1:
+				reply = `{"assignments":[{"member_id":"writer","detail":"Ask the reviewer to check the number."}]}`
+			case 2:
+				reply = `{"office_ask":{"to":"reviewer","text":"Confirm the number?"}}`
+			case 3:
+				reply = "Checked: 42"
+			case 4:
+				directReplySeen.Store(bytes.Contains(modelBody, []byte("Checked: 42")))
+				reply = "Published: 42"
+			}
+		}
 		if plan := collaborationPlan.Load(); plan != nil {
 			switch call - collaborationStart.Load() {
 			case 1, 2, 9:
@@ -1299,6 +1314,75 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	if err != nil || !bytes.Equal(forwardedBytes, buildBytes) {
 		t.Fatal("forwarded patch content mismatch", err)
 	}
+	officeStart.Store(modelCalls.Load())
+	run = collaborationRun{}
+	b.call("POST", "/api/collaborations", collaborationCreate{TemplateID: officeTemplateID, Title: "Office fixture", DeviceID: device.ID, ProjectID: device.Projects[0].ID, RequestID: uuid()}, 202, &run)
+	runPath = "/api/collaborations/" + run.ID
+	for _, role := range []string{"writer", "reviewer"} {
+		b.call("POST", runPath+"/office/members", roleReference{role, 1}, 202, nil)
+	}
+	input := officeInput{RequestID: uuid(), Text: "Check and publish a number."}
+	b.call("POST", runPath+"/office/messages", input, 202, nil)
+	b.call("POST", runPath+"/office/messages", input, 200, nil)
+	waitForRun("completed")
+	if len(run.Tasks) != 2 || run.Tasks[0].Result != "Published: 42" || run.Tasks[1].OfficeFrom != "writer" || !directReplySeen.Load() || modelCalls.Load()-officeStart.Load() != 4 {
+		t.Fatalf("office direct reply was not delivered exactly once: %+v", run.Tasks)
+	}
+	writer := run.Tasks[0]
+	if writer.ThreadID == "" || writer.ThreadID == run.ThreadID || writer.ThreadID == run.Tasks[1].ThreadID {
+		t.Fatal("office sessions not isolated")
+	}
+	b.call("POST", runPath+"/office/messages", officeInput{RequestID: uuid(), Text: "@" + writer.Title + " Please continue."}, 202, nil)
+	waitForRun("completed")
+	if len(run.Tasks) != 1 || run.Tasks[0].ThreadID != writer.ThreadID || modelCalls.Load()-officeStart.Load() != 5 {
+		t.Fatal("direct mention should reuse the worker without calling the coordinator")
+	}
+	// A caller in another account has no connection to the enrolled executor.
+	// Only approval by the lender can create a dedicated turn on that PC.
+	borrower := browser(t, httpServer.URL, "office-borrower")
+	var remote struct {
+		ID string `json:"device_id"`
+	}
+	borrower.call("POST", "/api/devices", map[string]string{"name": "Borrower PC"}, 201, &remote)
+	borrower.call("PUT", "/api/collaboration/pool", map[string]any{"devices": []collaborationPoolDevice{{DeviceID: remote.ID, Capacity: 1}}}, 200, nil)
+	var host collaborationRun
+	borrower.call("POST", "/api/collaborations", collaborationCreate{TemplateID: officeTemplateID, Title: "Receiver", DeviceID: remote.ID, RequestID: uuid()}, 202, &host)
+	var receipt map[string]string
+	b.call("POST", exchangePath+"/offers", map[string]string{"listing_id": host.Office.PublicID, "role_id": "writer", "device_id": device.ID,
+		"project_id": device.Projects[0].ID, "request_id": uuid()}, 202, &receipt)
+	link := exchangePath + "/offers/" + receipt["id"]
+	borrower.call("POST", link, officeLoanAction{Action: "join"}, 200, nil)
+	in := officeInput{RequestID: uuid(), Text: "@all Check the headline.", ShareWith: []string{receipt["id"]}}
+	borrower.call("POST", "/api/collaborations/"+host.ID+"/office/messages", in, 202, nil)
+	work := exchangeView(b).Outgoing[0]
+	for range 2 {
+		b.call("POST", link, officeLoanAction{Action: "start", WorkID: work.WorkID}, 200, nil)
+	}
+	officePath := runPath
+	runPath = "/api/collaborations/" + work.PrivateID
+	waitForRun("completed")
+	if len(run.Tasks) != 1 || run.Tasks[0].ThreadID == writer.ThreadID || run.Tasks[0].ThreadID == "" || modelCalls.Load()-officeStart.Load() != 6 {
+		t.Fatal("the loan must execute exactly once on a dedicated thread")
+	}
+	borrower.call("GET", runPath, nil, 404, nil)
+	b.call("POST", link, officeLoanAction{Action: "publish", WorkID: work.WorkID, Text: "Approved."}, 200, nil)
+	runPath = officePath
+	// Exercise the actual office-wide cancellation endpoint, including a
+	// waiting follow-up. The model fixture only unblocks on interruption.
+	stop := officeInput{RequestID: uuid(), Text: "@" + writer.Title + " " + stopFixtureInput}
+	b.call("POST", runPath+"/office/messages", stop, 202, nil)
+	select {
+	case <-stopEntered:
+	case <-time.After(20 * time.Second):
+		t.Fatal("office stop fixture never started")
+	}
+	b.call("POST", runPath+"/office/messages", officeInput{RequestID: uuid(), Text: "Follow-up must not run."}, 202, nil)
+	b.call("POST", runPath+"/action", map[string]string{"action": "cancel", "office_session": stop.RequestID}, 200, nil)
+	waitForRun("canceled")
+	if !run.Office.Messages[len(run.Office.Messages)-1].Canceled || modelCalls.Load()-officeStart.Load() != 7 {
+		t.Fatal("the emergency stop did not cancel the office queue")
+	}
+	t.Log("Official executor confirmed office peer messages, private lending and emergency stop without replay")
 }
 
 func testHelperURL(t *testing.T, s *Server, endpoint string) string {

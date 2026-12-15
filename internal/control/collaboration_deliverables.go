@@ -68,7 +68,7 @@ func (s *Server) collaborationDeliverablesLocked(group, coordinatorDevice, coord
 	var out []collaborationDeliverable
 	files := make(map[string]int)
 	addFile := func(device, thread, taskID, title string, file ChatFile, at time.Time) {
-		if !collaborationIDPattern.MatchString(device) || !collaborationIDPattern.MatchString(thread) ||
+		if (file.Archive == "" && (!collaborationIDPattern.MatchString(device) || !collaborationIDPattern.MatchString(thread))) ||
 			!collaborationArtifactID.MatchString(file.ID) || file.Name == "" {
 			return
 		}
@@ -139,6 +139,16 @@ func (s *Server) collaborationDeliverablesLocked(group, coordinatorDevice, coord
 		}
 	}
 	for _, task := range tasks {
+		if task.OfficeGuest {
+			if task.Status == "completed" && task.OfficeFinishedAt != nil {
+				for _, f := range task.ArtifactFiles {
+					if f.Archive != "" {
+						addFile("", "", task.ID, task.Title, f, *task.OfficeFinishedAt)
+					}
+				}
+			}
+			continue
+		}
 		device := s.store.data.Devices[task.DeviceID]
 		if device == nil || device.Group != group || device.Revoked {
 			continue
@@ -170,6 +180,9 @@ func (s *Server) collaborationDeliverablesLocked(group, coordinatorDevice, coord
 			}
 		}
 		var at = updated
+		if task.OfficeFinishedAt != nil {
+			at = *task.OfficeFinishedAt
+		}
 		req := s.store.data.Requests[group+"/"+requestID]
 		if req.ThreadID == threadKey(task.DeviceID, thread) && !req.CompletedAt.IsZero() {
 			at = req.CompletedAt

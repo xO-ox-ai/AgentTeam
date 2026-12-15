@@ -733,6 +733,21 @@ export function collaborationPersonName(key) {
   return givenNames[rank % givenNames.length] + " " + familyNames[Math.floor(rank / givenNames.length) % familyNames.length];
 }
 
+// Use the same palette, hairstyle and accessories as the employee's desk.
+export function paintOfficeAvatar(canvas, role, key) {
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  const r = (color, x, y, w, h) => rectangle(context, color, x, y, w, h);
+  const base = specialistStations.get(role)?.[0] || roleAliases.get(role) || "analyst";
+  const { wall, shirt, floor } = palettes[base];
+  const hair = (avatarRank(key + "/appearance") & 1) === 1 ? hairstyles : shortHairstyles;
+  const hairstyle = hair[avatarRank(key) % hair.length];
+  r(wall, 0, 0, 28, 28);
+  r(floor, 0, 20, 28, 8);
+  clothing(r, base, shirt, 6, 18, 12, hairstyle);
+  drawHead(r, 6, 6, base, hairstyle);
+}
+
 export function paintCollaborationPortrait(canvas, role, key, sourceCanvas) {
   const context = canvas.getContext("2d");
   if (!context) return;

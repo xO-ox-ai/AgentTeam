@@ -9,6 +9,8 @@ import (
 )
 
 type collaborationPhase struct {
+	Status               string                     `json:"status,omitempty"`
+	Error                string                     `json:"error,omitempty"`
 	ReviewHistory        []reviewDelivery           `json:"review_history,omitempty"`
 	Goal                 string                     `json:"goal"`
 	CompletedAt          time.Time                  `json:"completed_at"`
@@ -82,7 +84,7 @@ func (s *Server) continueCollaboration(w http.ResponseWriter, r *http.Request, s
 		s.store.mu.Unlock()
 		return
 	}
-	if run.Status != "completed" || run.ThreadID == "" {
+	if run.Office != nil || run.Status != "completed" || run.ThreadID == "" {
 		s.store.mu.Unlock()
 		fail(w, 409, "本阶段完成且原协调会话可用时，可以继续协作")
 		return

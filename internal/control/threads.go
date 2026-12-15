@@ -193,6 +193,7 @@ type threadMessagePolicy struct {
 	collaboration bool
 	readOnly      bool
 	fullAccess    bool
+	officeTitle   string
 }
 
 func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request, session browserSession) {
@@ -386,7 +387,9 @@ func (s *Server) submitThreadMessage(ctx context.Context, group, deviceID, id st
 	}
 	live.UpdatedAt = time.Now().UTC()
 	live.Messages = append(live.Messages, ChatMessage{ID: body.RequestID, Role: "user", Text: outgoingText, Attachments: nativeFileRefs([]nativeContent{{Type: "text", Text: outgoingText}}), Images: images, TurnID: activeTurn, CreatedAt: receivedAt, UpdatedAt: receivedAt})
-	if live.Title == "新会话" && strings.TrimSpace(body.Input) != "" {
+	if live.Title == "新会话" && policy.collaboration && policy.officeTitle != "" {
+		live.Title = policy.officeTitle
+	} else if live.Title == "新会话" && strings.TrimSpace(body.Input) != "" {
 		live.Title = string([]rune(body.Input)[:min(len([]rune(body.Input)), 40)])
 	}
 	s.store.dirty = true
