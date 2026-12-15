@@ -2,24 +2,31 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Download the Docker image](https://github.com/xO-ox-ai/AgentTeam/releases/latest)
 
-Pick up a Codex conversation from your browser, even when the code lives on another computer. For bigger jobs, give a small team a goal, review its plan and follow each role at work. Run the workspace on your own server. Each connected PC uses its own Codex installation and model provider.
+AgentTeam lets you direct AI teammates from a browser while they work on your own computers. Assign work in a group chat or review a plan before the team starts. Host the service on your server. Each connected PC uses its own Codex installation and model provider.
 
-### New in 0.2.10 · Work in a shared office
+### New in 0.2.11 · Boss Mode
 
-In **Agent team → New collaboration**, choose **Office mode** to start a group chat. Choose **Predefined workflow mode** for the existing plan, review and dependency flow.
+Open **Agent team → New collaboration**. Office mode is now **Boss Mode**. Existing offices and chat histories carry over. Choose **Predefined workflow mode** when you want to review a plan, set dependencies or add human checkpoints.
 
-![A frontend developer asks about the weekly date filter and resumes work after a direct answer](docs/screenshots/office-chat.png)
+**Try your first assignment.** Choose a computer and project, then send a message in the new office. You can start before hiring anyone.
 
-- **Hire employees** from the role catalog. Rename a worker or edit, import and export instructions from their pixel desk. One Executive Assistant handles messages without a mention.
-- Type `@` to select a worker. `@all` excludes the assistant and includes contractors. Teammates can ask each other questions directly, then resume their original sessions.
-- Select an avatar to inspect a conversation. Forward an output, request changes from the author or preview and download images and videos. Set a countdown for up to three days or turn it off without interrupting work. **Stop all** still covers active and queued work.
-- **Contract exchange** works in both modes. Offer an idle session, accept a contractor, or write a separate brief for a workflow step. Lenders review assignments and choose which results and files to publish.
+> Draft our weekly report from the project notes, then check the figures against the release log.
 
-New rooms list their name, headcount and activity by default. **Allow visitors** is off by default. Enabling it shares history, progress, results and archived media in a read-only view. Existing workflows remain private until enabled. [Office guide and sharing controls](docs/office-mode.md)
+1. **Read the proposal.** If you mention no one, the Executive Assistant consults existing fixed teams. For example, it might use *Research and fact-checking* to propose a Writer and a Fact checker.
+2. **Decide whom to hire.** Select a candidate to review their instructions and version before confirming. Hire either, both or neither. **Continue with current staff** puts the original task back in the composer for you to review and send. Hiring alone never resends a task.
+3. **Expand Work plan.** See which team informed the plan, what each person owns, how many assignments are complete and who is waiting for whom. Employees can ask each other questions and resume their sessions. Those questions do not count as extra assignments.
 
-![A playtest brief moving between the coordinator, writer and reviewer in the pixel workspace](docs/screenshots/pixel-office.png)
+![The Executive Assistant proposes a Writer and a Fact checker for the weekly report](docs/screenshots/hiring.png)
+
+Type `@` to address someone directly. `@all` includes contractors and excludes the assistant. Select an avatar to inspect a conversation, forward results, request changes, or preview and download images and videos. Set a countdown for up to three days or turn it off while work continues. **Stop all** interrupts work in this office and cancels queued messages.
+
+Both modes support **Contract exchange**. New rooms list their name, headcount and activity by default. **Allow visitors** is off by default. Enabling it lets other room owners view history, progress, results and archived media. Existing workflows stay private until opened by their owner.
+
+[Illustrated Boss Mode and contract guide](docs/office-mode.md) · [Download the offline image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.11)
 
 ### Build a team you can use again
+
+![A playtest brief moving between the coordinator, writer and reviewer in the pixel workspace](docs/screenshots/pixel-office.png)
 
 Suppose every release needs a writer, a QA reviewer and someone to approve the player announcement. Choose the roles, edit their instructions and connect the steps so review starts after the draft. Save that lineup and workflow as a fixed team. Next release, pick it again and give it a new goal. You can allow the coordinator to add a specialist when the plan needs one.
 
@@ -27,11 +34,11 @@ Roles and teams have portable JSON formats. Give your reviewer a new prompt vers
 
 **Share a role that worked.** In the role directory, choose a role version and export its JSON. Try importing it back, then add the file under `community/roles/` in your fork and open a pull request. Describe a task where the role helped and what output to expect. You can start with the [release-notes reviewer](community/roles/release-notes-reviewer.json).
 
-Use **Fixed teams** to preview, create or edit a team template. Choose the team for an individual run under the work goal in **New collaboration**.
+Use **Fixed teams** to preview, create or edit a team template. In **Predefined workflow mode**, choose a team under the work goal. In **Boss Mode**, the assistant uses templates for guidance and delegates only to internal staff present for that message.
 
 ### Find roles and review workflows
 
-Open **Agent team → Settings**. Search roles by name or responsibility, or find a team by member or workflow step. Favorite a template to keep it near the top. Hide infrequently used entries and restore them under **Hidden**. Preferences follow your account. They do not change saved runs or automatic staffing.
+Open **Agent team → Settings**. Search roles by name or responsibility, or find a team by member or workflow step. Favorite a template to keep it near the top. Hide infrequently used entries and restore them under **Hidden**. In Boss Mode, favorites appear earlier in the assistant’s reference list. Hidden teams and hidden hiring candidates are omitted. These account preferences do not dismiss current workers or change saved runs.
 
 | Choose this team | What happens |
 | --- | --- |
@@ -65,10 +72,10 @@ Open a role version you authored, or select a team you created, then choose **Sh
 
 ### Try it on one computer
 
-**Docker Hub** provides the prebuilt Linux AMD64 image. [Browse image tags](https://hub.docker.com/r/xooooxx/agentteam/tags)
+For a fresh install on Linux AMD64, check the [Docker Hub tags](https://hub.docker.com/r/xooooxx/agentteam/tags) for `0.2.11`. If the tag is unavailable, use the offline image below. For an upgrade, back up your data and reuse the existing volume and settings.
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.10
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.11
 ```
 
 **Docker Compose** builds the image from this repository and stores your workspace in a named volume.
@@ -81,12 +88,12 @@ docker compose up -d --build
 
 Open `http://127.0.0.1:8080`, enter a username and a password of at least 12 characters, then choose **Create account**.
 
-**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.10)
+**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.11)
 
 ```sh
-sha256sum -c agentteam-0.2.10-linux-amd64.tar.sha256
-docker load -i agentteam-0.2.10-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.10
+sha256sum -c agentteam-0.2.11-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.11-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.11
 ```
 
 **From source** with Go 1.26 or later, run `go run ./cmd/agentteam`. To build a standalone executable, run `go build -trimpath -o agentteam ./cmd/agentteam`. Web assets ship inside the executable.
@@ -143,7 +150,7 @@ Official Codex requires HTTPS for a direct connection to another computer. HTTP 
 1. **Start the container.** Put your settings in the Compose project's `.env` and run `docker compose up -d --build`. For Docker Run, the LAN IP equivalent is:
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.10
+docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.11
 ```
 
 2. **Open the workspace.** With an existing trusted domain, open it directly. With built-in HTTPS, run the following on the Docker host and paste its output into PowerShell on the computer that opens the web UI. Use `macos` or `linux` for those systems. This trusts the deployment’s CA on the browser computer. Then open `https://192.168.1.10:8443`. With Compose use `docker compose exec -T agentteam agentteam-entrypoint browser-trust windows`. If a managed browser has a separate trust store, import the public root exported with `docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt`.

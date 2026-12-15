@@ -25,7 +25,7 @@ type collaborationTemplate struct {
 
 var collaborationTemplates = []collaborationTemplate{
 	{ID: defaultCollaborationTemplateID, Name: "预定流程模式", planPrompt: (*Server).collaborationPlanPromptLocked},
-	{ID: officeTemplateID, Name: "办公室模式", planPrompt: (*Server).officePlanPromptLocked},
+	{ID: officeTemplateID, Name: "老板模式", planPrompt: (*Server).officePlanPromptLocked},
 	{ID: "program", Name: "程序", legacy: true, planPrompt: func(s *Server, run *collaborationRun, online map[string]bool) string {
 		return s.collaborationPlanPromptLocked(run, online) + "\n这是程序开发协作。根据用户的目标和已有代码规划改动，标明影响的模块、接口和可执行的验收条件。按真实依赖安排实现、自动化测试及必要的独立代码评审。同一工作区中的并发任务避免写入相同文件。"
 	}, taskInstructions: func(_ *collaborationRun, _ *collaborationTask) string {

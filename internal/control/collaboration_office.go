@@ -75,6 +75,8 @@ type officeForward struct {
 }
 
 type officeMessage struct {
+	TeamReference    string                 `json:"team_reference,omitempty"`
+	Suggestions      []officeHireSuggestion `json:"suggestions,omitempty"`
 	OriginalProfiles map[string]roleProfile `json:"original_profiles,omitempty"`
 	officeInput
 	SentAt     time.Time `json:"sent_at"`

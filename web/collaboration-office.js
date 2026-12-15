@@ -179,6 +179,45 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
     countdown();
   }
 
+  function workPlan(message, tasks) {
+    if (run.visiting) return "";
+    const jobs = tasks.filter(task => !task.office_from);
+    const source = message.team_reference ? `<span>${t("teamSource")} · ${esc(message.team_reference)}</span>` : "";
+    if (!jobs.length) return source && message.suggestions?.length ? `<div class="office-source">${source}</div>` : "";
+    if (jobs.length === 1 && !source && tasks.length === 1) return "";
+    const byID = new Map(tasks.map(task => [task.id, task]));
+    const done = jobs.filter(task => task.status === "completed").length;
+    const rows = jobs.map(task => {
+      const pending = (task.dependencies || []).map(id => byID.get(id)).filter(dep => dep && dep.status !== "completed");
+      const waits = [...new Set(pending.map(dep => dep.title))];
+      const note = task.status === "waiting" && waits.length ? t("waitingFor") + " " + waits.join(" / ") : label(task.status);
+      return `<li><strong>${esc(task.title)}</strong><span>${esc(note)}</span>
+        ${task.detail && task.detail !== task.title ? `<p>${esc(task.detail)}</p>` : ""}</li>`;
+    }).join("");
+    return `<details class="office-plan"><summary>${t("workPlan")} · ${done}/${jobs.length} ${source}</summary><ol>${rows}</ol></details>`;
+  }
+
+  function hiringActions(message) {
+    if (run.visiting || !message.suggestions?.length) return "";
+    const current = new Set(run.office.members.map(id => profile(id).id));
+    const choices = message.suggestions.filter(p => !current.has(p.id) && run.office.members.length < 13);
+    return `<div class="office-hiring">
+      ${choices.map(p => `<button type="button" class="secondary" data-recruit="${esc(p.id)}">＋ ${t("hire")} · ${esc(p.name)}</button>`).join("")}
+      <button type="button" class="secondary" data-resume-request="${esc(message.request_id)}">${t("useCurrent")}</button>
+    </div>`;
+  }
+
+  function resumeRequest(id) {
+    const message = run.office.messages.find(m => m.request_id === id);
+    if (!message || input.readOnly || input.disabled) return;
+    if (input.value || draft().forward) return toast(t("draftInUse"));
+    if (message.forward) {
+      draft().forward = message.forward;
+      draft().fileName = message.file_name;
+    }
+    insert(t("currentOnly") + "\n" + message.text);
+  }
+
   function messageRows() {
     const rows = [];
     const phases = [...(run.history || []), run];
@@ -212,8 +251,10 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
         add(prefix + "/routing", bubble("coordinator", `<span class="office-pending">${status === "approval" ? label(status) : t("routing")} …</span>`));
       }
       const end = m.finished_at || phase.completed_at || phase.updated_at;
-      if (phase.summary) add(prefix + "/reply", bubble("coordinator", `<div class="office-bubble">${esc(phase.summary)}</div>`, end, "", phase.coordinator_thread_id || phase.thread_id), end);
+      if (phase.summary) add(prefix + "/reply", bubble("coordinator", `<div class="office-bubble">${esc(phase.summary)}</div>${hiringActions(m)}`, end, "", phase.coordinator_thread_id || phase.thread_id), end);
       const tasks = phase.tasks || [];
+      const plan = workPlan(m, tasks);
+      if (plan) add(prefix + "/plan", plan, m.sent_at);
       const events = [];
       for (const task of tasks) {
         const id = task.profile_id, k = prefix + "/" + task.id;
@@ -258,7 +299,9 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
         entries.set(id, el);
       }
       if (el.markup !== html) {
+        const expanded = el.querySelector(".office-plan[open]");
         el.innerHTML = html;
+        if (expanded) el.querySelector(".office-plan")?.setAttribute("open", "");
         el.markup = html;
         portraits(el);
       }
@@ -576,11 +619,12 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
       void save(form, "PUT", "/office/members/" + encodeURIComponent(id), { edit_revision, ...changes() });
     };
   }
-  async function hire() {
+  async function hire(suggestedID) {
     const form = dialog(t("addMember"), `<input type="search" autofocus aria-label="${t("search")}" placeholder="${t("search")}">
       <div class="office-candidates">${t("loading")}</div>`);
     const list = form.querySelector(".office-candidates");
     const search = form.querySelector("input");
+    if (suggestedID) search.hidden = true;
     try {
       const catalog = await api("/api/collaboration/roles");
       if (!modal.open || !modal.contains(form)) return;
@@ -589,7 +633,7 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
       function paint() {
         const query = search.value.trim().toLowerCase();
         const used = new Set(run.office.members.map(id => profile(id).id));
-        list.innerHTML = candidates.filter(c => !used.has(c.id) && (query || c.preference !== "hidden") &&
+        list.innerHTML = candidates.filter(c => (!suggestedID || c.id === suggestedID) && !used.has(c.id) && (query || c.preference !== "hidden") &&
           c.versions.some(v => (v.name + " " + v.prompt).toLowerCase().includes(query))).map(c => {
           const p = c.versions.find(v => v.version === c.preferred_version) || c.versions.at(-1);
           return `<article data-candidate="${esc(c.id)}"><canvas width="128" height="80" aria-hidden="true"></canvas>
@@ -607,7 +651,7 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
             row.querySelector("p").textContent = p.prompt;
           };
           row.querySelector("button").onclick = async () => {
-            await save(form, "POST", "/office/members", { id, version: Number(field.value) }, true);
+            await save(form, "POST", "/office/members", { id, version: Number(field.value) }, !suggestedID);
             if (modal.open && modal.contains(form)) paint();
           };
         }
@@ -803,6 +847,8 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
     if (run.visiting && !("person" in data || "dismiss" in data || b.matches(".office-new"))) return;
     if ("handoff" in data) return showHandoff(run.office.events[Number(data.handoff)]);
     if ("invite" in data) { clearSuggestions(); void hire(); }
+    else if ("recruit" in data) void hire(data.recruit);
+    else if ("resumeRequest" in data) resumeRequest(data.resumeRequest);
     else if ("more" in data) more(b);
     else if ("option" in data) void memberAction(menu.dataset.member, data.option);
     else if ("back" in data) modal.close();

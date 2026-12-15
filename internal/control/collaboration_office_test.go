@@ -440,3 +440,66 @@ func TestOfficeTimerDisableAndRestart(t *testing.T) {
 		t.Fatal("emergency stop unavailable without a timer")
 	}
 }
+
+func TestOfficeTeamReferencesAndHiringConsent(t *testing.T) {
+	f := newTestOffice(t, "en")
+	f.s.store.mu.Lock()
+	d := &f.s.store.data
+	group := d.Collaborations[f.id].Group
+	team := &fixedTeam{ID: "weekly", BaseName: "Weekly bulletin", Name: "Weekly bulletin · private-author", Members: []teamMember{
+		{Profile: d.RoleTemplates["writer"].Versions[0]}, {Profile: d.RoleTemplates["reviewer"].Versions[0]},
+	}, Workflow: &collaborationPlan{Tasks: []collaborationTaskSpec{
+		{ID: "draft", ProfileID: "writer", Title: "Draft the newsletter", Detail: "private task detail", DeviceID: "private-device"},
+		{ID: "verify", ProfileID: "reviewer", Title: "Check the sources", Dependencies: []string{"draft"}},
+	}}}
+	d.FixedTeams = map[string]*fixedTeam{team.ID: team}
+	d.SelectedTeams = map[string]string{group: team.ID}
+	d.CatalogPreferences = map[string]map[string]string{group: {"team/builtin-bugfix": "hidden", "role/tester": "hidden"}}
+	f.s.store.mu.Unlock()
+
+	f.send("Write our weekly bulletin")
+	job := f.next("")
+	prompt := job.Turn.Input
+	for _, want := range []string{"Weekly bulletin", "Draft the newsletter", `"after":["draft"]`, "suggest_hires", `["writer",`} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("missing %q in team references", want)
+		}
+	}
+	for _, forbidden := range []string{"private-author", "private task detail", "private-device", "Bug fix and regression", `["tester",`} {
+		if strings.Contains(prompt, forbidden) {
+			t.Fatalf("unexpected %q in team references", forbidden)
+		}
+	}
+	f.finish(job, `{"based_on_team_id":"weekly","reply":"May I hire a writer and a reviewer?","suggest_hires":["coordinator","unknown","tester","writer","writer","reviewer"]}`)
+	r := f.get()
+	picks := r.Office.Messages[0].Suggestions
+	if r.Office.Messages[0].TeamReference != "Weekly bulletin" || len(picks) != 2 || picks[0].ID != "writer" || picks[1].ID != "reviewer" || picks[0].Name == "" ||
+		r.Status != "completed" || len(r.Office.Members) != 1 || len(r.Tasks) != 0 || len(f.jobs()) != 0 {
+		t.Fatalf("suggestions must not hire or dispatch: %+v", picks)
+	}
+	f.hire("writer")
+	if len(f.jobs()) != 0 {
+		t.Fatal("approval replayed the original request")
+	}
+	f.send("Use only current staff for the weekly bulletin")
+	job = f.next("")
+	_, options, ok := strings.Cut(job.Turn.Input, "Recruitable profile IDs and names")
+	if !ok || !strings.Contains(job.Turn.Input, `"writer":"writer"`) || strings.Contains(options, `["writer","`) {
+		t.Fatal("writer should only be a roster member")
+	}
+	f.finish(job, `{"based_on_team_id":"weekly","assignments":[{"member_id":"writer","detail":"Write the bulletin"}]}`)
+	if f.get().Office.Messages[1].TeamReference != "Weekly bulletin" {
+		t.Fatal("missing team attribution")
+	}
+	worker := f.next("writer")
+	if strings.Contains(worker.Turn.Input, "Fixed team references") {
+		t.Fatal("sent routing guide to a worker")
+	}
+	f.finish(worker, "done")
+	f.jobs()
+	f.send("Another bulletin")
+	f.finish(f.next(""), `{"reply":"Add someone?","suggest_hires":["writer","reviewer"],"assignments":[{"member_id":"writer","detail":"dispatch without approval"}]}`)
+	if r := f.get(); r.Status != "failed" || len(r.Tasks) != 0 || len(f.jobs()) != 0 {
+		t.Fatal("mixed hiring and dispatch should fail closed")
+	}
+}
