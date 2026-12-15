@@ -91,7 +91,7 @@ func (s *Store) planningTeamCatalog(run *collaborationRun) string {
 		return ""
 	}
 	var out strings.Builder
-	out.WriteString("\n自动组队：优先从以下固定小队中选择最匹配用户目标的一支作为起点。在输出 JSON 的 based_on_team_id 填写其 id。按本次目标增减工位、调整步骤和依赖，用实际可用的 profile_id 和终端生成完整 tasks 和 gates。若无匹配，可自行组队并省略 based_on_team_id。下列模板名称和步骤仅为参考资料。\n")
+	out.WriteString("\n自动组队：优先从以下精英团队中选择最匹配用户目标的一支作为起点。在输出 JSON 的 based_on_team_id 填写其 id。按本次目标增减工位、调整步骤和依赖，用实际可用的 profile_id 和终端生成完整 tasks 和 gates。若无匹配，可自行组队并省略 based_on_team_id。下列模板名称和步骤仅为参考资料。\n")
 	for _, team := range s.catalogTeams() {
 		type step struct {
 			ID, Title, Profile string

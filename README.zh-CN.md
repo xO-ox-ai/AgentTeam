@@ -4,41 +4,41 @@
 
 AgentTeam 让你从浏览器调度自己电脑上的 AI 员工。可以在群聊里直接派活，也可以先审核分工，再让小队按顺序执行。服务部署在自己的服务器上，连接的电脑沿用各自的 Codex 和模型服务。
 
-### 0.2.11 更新 · 老板模式
+### 0.2.12 更新 · 老板办公桌和工作范围
 
-打开「Agent 小队 → 新建协作」。原来的「办公室模式」现已更名为**老板模式**，已有办公室和聊天记录可以继续使用。需要先审核计划、设置依赖或安排人工确认时，选**预定流程模式**。
+打开「Agent 小队 → 新建协作 → 老板模式」。在群聊里安排工作，点顶部的**老板办公桌**查看自己所有办公室的审批、招聘申请和交付。手机上点像素文件柜图标即可打开。团队模板现在归入**精英团队**，已有模板、角色版本和工作记录继续可用。
 
-**第一次当老板，可以先发一条消息。** 选好终端和项目，进入办公室，无需先招齐员工。
+![手机上的老板办公桌、逐项验收和工作简报](docs/screenshots/boss-desk-zh-CN.png)
 
-> 根据项目记录写一份本周周报，再对照发布日志核实数字。
+**试着交办一份周报**。在「设置 → 配置设备池」给终端添加「构建机」「Windows」或自定义机房标签。在输入框上方打开「工作范围」，确认将使用的终端和关联项目。大项目留在原机，日志、截图等小文件可通过「附件」添加，每条最多 4 个，合计 8 MiB。
 
-1. **看秘书的建议。** 不点名时，总经理秘书会参考已有固定小队的分工。例如，参考「调研与事实核查」，建议由「写作」起草、「事实核查」核对数字。
-2. **决定招谁。** 点候选人查看职责和版本，再确认招聘。可以只招一人，也可以不招。点「用现有员工继续」会把原任务带回输入框，核对后再发送。入职不会自动重发任务。
-3. **展开分工单。** 查看参考的小队、每个人的任务、完成数和等待关系。员工可以直接向同事提问，得到答复后回到原会话继续工作。临时问答不重复计入进度。
+> 请根据项目记录起草本周周报，对照发布日志核实发布次数和修复数量。
 
-![总经理秘书参考调研与事实核查小队，为周报建议招聘写作和事实核查员工](docs/screenshots/hiring-zh-CN.png)
+1. **让秘书安排分工。** 不点名时，总经理秘书优先参考精英团队。缺少合适的员工时，秘书可提出招聘建议，由你确认。在其他机器工作的同一岗位可以另聘，原会话保留在原机。
+2. **核对工作范围。** 指定终端和项目后，`@全体`、秘书派单和员工互相请教都限定在这里。点错人会提示改派或招聘。只写机器名无法锁定执行位置。
+3. **验收交付。** 发消息前用「验收」写下检查项。员工交付后，打开「等你拍板」逐项确认，或把未通过的要求退回原作者。点「交付柜」搜索成果，点「工作简报」查看忙闲和排队情况。
 
-输入 `@` 可以直接点名。`@全体` 包含外包员工，不含秘书。点击头像查看会话，转发结果、请原作者修改，或预览和下载图片、视频。倒计时最长 3 天，关闭后工作继续。要中断本办公室的工作并取消排队消息，请点「急停」。
+![总经理秘书在指定范围内建议招聘写作和事实核查员工](docs/screenshots/hiring-zh-CN.png)
 
-两种模式都可使用「外包区」。新房间默认列出名称、人数和活动状态。「允许参观」默认关闭，开启后其他房主可只读查看历史、进度、结果和归档媒体。旧流程保持私有，房主可以单独开放。
+想先审计划、设依赖或安排人工确认，选择**预定流程模式**。两种模式均支持外包和只读参观。新建房间默认在外包区显示名称、人数和活动状态，参观默认关闭。未指定范围时，`@全体` 包含在场的外包员工，发送前请核对提示。倒计时最长 3 天，可单独关闭。「急停」请求中断正在执行的工作并取消排队消息。
 
-[老板模式与外包区图文指南](docs/office-mode.zh-CN.md) · [下载离线镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.11)
+[老板模式与外包区图文指南](docs/office-mode.zh-CN.md) · [下载离线镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.12)
 
 ### 把一次好用的分工留给下一次
 
 ![协调员、写作和评审一起准备试玩说明](docs/screenshots/pixel-office.png)
 
-比如每次发布都要写玩家公告。你可以让写作角色先起草，把 QA 评审设为后续任务，再加一个人工确认步骤。调整每个角色的职责提示词，把成员、顺序和依赖一起保存成固定小队。下次发布只需选中它，填上新的工作目标。遇到分工之外的问题，还可以允许协调员增补专业角色。
+比如每次发布都要写玩家公告。你可以让写作角色先起草，把 QA 评审设为后续任务，再加一个人工确认步骤。调整每个角色的职责提示词，把成员、顺序和依赖一起保存成精英团队。下次发布只需选中它，填上新的工作目标。遇到分工之外的问题，还可以允许协调员增补专业角色。
 
 角色和小队都支持导入、导出 JSON。你可以给评审角色创建新版提示词，也可以在编辑器里修改流程，或导入更新后的定义。已启动的协作有自己的角色和流程快照，方便回看当时采用的分工。
 
 **欢迎把好用的角色脚本贡献回来。** 在角色目录中选定一个版本，导出 JSON，重新导入试用后，把文件放进自己 Fork 的 `community/roles/` 目录并提交 PR。介绍一下它用在哪个任务、预期交付什么。可参考[发布说明评审角色](community/roles/release-notes-reviewer.json)。
 
-在「固定小队」里预览、创建或编辑小队模板。预定流程模式可以在工作目标下方指定小队。老板模式由秘书参考模板，实际派单只用本轮在场的内部员工。
+在「精英团队」里预览、创建或编辑团队模板。预定流程模式可以在工作目标下方指定精英团队。老板模式由秘书参考模板，实际派单只用本轮在场的内部员工。
 
 ### 查找角色与审核流程
 
-在「Agent 小队 → 设置」中，可按名字或职责搜索角色，也能用成员或流程步骤搜索小队。收藏会置顶，隐藏后可从「已隐藏」恢复。偏好随账号保存。老板模式会优先列出收藏的模板供秘书参考，并跳过隐藏的小队和隐藏的招聘候选人。编辑这些偏好不会解雇在岗员工或改写已保存的协作。
+在「Agent 小队 → 设置」中，可按名字或职责搜索角色，也能用成员或流程步骤搜索小队。收藏会置顶，隐藏后可从「已隐藏」恢复。偏好随账号保存。老板模式会优先列出收藏的模板供秘书参考，并跳过隐藏的团队和隐藏的招聘候选人。编辑这些偏好不会解雇在岗员工或改写已保存的协作。
 
 | 新增小队 | 分工和交付 |
 | --- | --- |
@@ -53,7 +53,7 @@ AgentTeam 让你从浏览器调度自己电脑上的 AI 员工。可以在群聊
 
 ### 从社区导入，也把自己的模板分享出去
 
-打开角色目录或固定小队，选择**从社区导入**，预览 GitHub 上的角色提示词或流程，导入后保存为自己的版本。预览和保存后的本地副本都以贡献者的 GitHub 账号署名，例如 `@octocat`。浏览和导入无需 GitHub 账号。浏览器需要能访问 api.github.com，内网也可以导入已下载的 JSON。
+打开角色目录或精英团队，选择**从社区导入**，预览 GitHub 上的角色提示词或流程，导入后保存为自己的版本。预览和保存后的本地副本都以贡献者的 GitHub 账号署名，例如 `@octocat`。浏览和导入无需 GitHub 账号。浏览器需要能访问 api.github.com，内网也可以导入已下载的 JSON。
 
 可以试试[会议决策与行动项交接](community/teams/meeting-handoff.json)，确认责任人和期限后生成跟进清单。也可以用[提案双人独立评审](community/teams/proposal-review.json)，让两个角色分别分析关键假设和成本，再合并成决策备忘录。社区目录支持按文件名搜索，导入前可检查提示词、流程和原始 JSON。分享时会省略本部署的模型选择，请在公开前检查名称、职责和步骤里是否含有内部信息。
 
@@ -64,7 +64,7 @@ AgentTeam 让你从浏览器调度自己电脑上的 AI 员工。可以在群聊
 ### 可以做什么
 
 - **继续会话。** 选择电脑和项目，打开已有会话，发送附件，下载会话生成的文件。
-- **组织小队。** 28 个内置固定小队涵盖游戏本地化、版本发布、招聘面试和财务月结等工作。每个模板都有角色、步骤和依赖关系，也可以让协调员自动选人。
+- **组织小队。** 28 支内置精英团队涵盖游戏本地化、版本发布、招聘面试和财务月结等工作。每个模板都有角色、步骤和依赖关系，也可以让协调员自动选人。
 - **查看进度。** 先审核草案，再查看任务依赖和工位会话。完成后可以阅读汇总、下载交付物。
 - **自定义角色。** 从 55 个内置角色起步，保存自己的角色版本，分享小队模板。每个账号分别管理自己的设备、会话和审批，页面可随时切换中英文。
 
@@ -72,10 +72,10 @@ AgentTeam 让你从浏览器调度自己电脑上的 AI 员工。可以在群聊
 
 ### 本机体验
 
-在 Linux AMD64 上首次安装，请先确认 [Docker Hub 镜像标签](https://hub.docker.com/r/xooooxx/agentteam/tags)中有 `0.2.11`。若标签不可用，可使用下方的离线镜像。升级前请先备份数据，并沿用原数据卷和配置。
+在 Linux AMD64 上首次安装，请先确认 [Docker Hub 镜像标签](https://hub.docker.com/r/xooooxx/agentteam/tags)中有 `0.2.12`。若标签不可用，可使用下方的离线镜像。升级前请先备份数据，并沿用原数据卷和配置。
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.11
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.12
 ```
 
 **Docker Compose** 会从源码构建镜像，并将工作区保存在命名卷中。
@@ -88,12 +88,12 @@ docker compose up -d --build
 
 打开 `http://127.0.0.1:8080`，输入用户名与至少 12 个字符的密码，点击“创建账号”。
 
-**Docker 离线部署**适合不能直接拉取镜像的内网服务器。下载 Linux AMD64 镜像和校验文件，在下载目录运行以下命令。[镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.11)
+**Docker 离线部署**适合不能直接拉取镜像的内网服务器。下载 Linux AMD64 镜像和校验文件，在下载目录运行以下命令。[镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.12)
 
 ```sh
-sha256sum -c agentteam-0.2.11-linux-amd64.tar.sha256
-docker load -i agentteam-0.2.11-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.11
+sha256sum -c agentteam-0.2.12-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.12-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.12
 ```
 
 **源码运行**需要 Go 1.26 或更新版本。在项目目录运行 `go run ./cmd/agentteam`，或用 `go build -trimpath -o agentteam ./cmd/agentteam` 编译独立程序。网页资源已随程序内置。
@@ -150,7 +150,7 @@ Windows 支持桌面安装和兼容的原生 `codex.exe`。只有 CLI 时，脚�
 1. **启动容器。** 使用 Compose 时，将上表中的参数填入项目的 `.env`，执行 `docker compose up -d --build`。只有内网 IP 时也可以复制下面的 Docker Run 命令。
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.11
+docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.12
 ```
 
 2. **打开管理网页。** 已有受信任域名时，直接打开域名。使用内建 HTTPS 时，在 Docker 服务器执行下面的命令，把打印出的命令复制到打开网页的电脑上，用 PowerShell 执行。Mac 或 Linux 将末尾的 `windows` 换成 `macos` 或 `linux`。命令会将本次部署的根证书加入浏览器电脑的用户或系统信任库。随后打开 `https://192.168.1.10:8443`。使用 Compose 时改用 `docker compose exec -T agentteam agentteam-entrypoint browser-trust windows`。如果单位管理的浏览器使用单独的信任库，可用 `docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt` 导出公开根证书并导入浏览器。
@@ -208,6 +208,6 @@ docker cp agentteam:/data/connect-root.pem .
 
 ### 一起改进
 
-欢迎通过 [Issues](https://github.com/xO-ox-ai/AgentTeam/issues) 提交问题或建议新的固定小队。要提交修改，可 Fork 仓库，在分支上开发后发起 Pull Request。提交前运行 `go test ./...` 和 `go vet ./...`。将 `AGENTTEAM_CODEX_EXE` 设为兼容的官方 Codex 可执行文件路径，可运行使用隔离配置目录和本地模型测试服务的 `TestOfficialExecutorEndToEnd`。
+欢迎通过 [Issues](https://github.com/xO-ox-ai/AgentTeam/issues) 提交问题或建议新的精英团队。要提交修改，可 Fork 仓库，在分支上开发后发起 Pull Request。提交前运行 `go test ./...` 和 `go vet ./...`。将 `AGENTTEAM_CODEX_EXE` 设为兼容的官方 Codex 可执行文件路径，可运行使用隔离配置目录和本地模型测试服务的 `TestOfficialExecutorEndToEnd`。
 
 [MIT License](LICENSE) · [Docker Hub](https://hub.docker.com/r/xooooxx/agentteam)

@@ -79,7 +79,7 @@ func (f *officeFixture) finish(job collaborationJob, answer string, files ...Cha
 	if thread == "" {
 		thread = uuid()
 		f.s.store.mu.Lock()
-		f.s.store.data.Threads[threadKey(f.pc, thread)] = &Thread{ID: thread, Group: job.Turn.Group, DeviceID: f.pc, Status: "idle"}
+		f.s.store.data.Threads[threadKey(job.Turn.DeviceID, thread)] = &Thread{ID: thread, Group: job.Turn.Group, DeviceID: job.Turn.DeviceID, ProjectID: job.Turn.ProjectID, Status: "idle"}
 		f.s.store.mu.Unlock()
 	}
 	f.s.finishCollaborationJob(job, collaborationTurnResult{Text: answer, ThreadID: thread, ArtifactFiles: files}, "")
@@ -492,7 +492,7 @@ func TestOfficeTeamReferencesAndHiringConsent(t *testing.T) {
 		t.Fatal("missing team attribution")
 	}
 	worker := f.next("writer")
-	if strings.Contains(worker.Turn.Input, "Fixed team references") {
+	if strings.Contains(worker.Turn.Input, "Elite Team references") {
 		t.Fatal("sent routing guide to a worker")
 	}
 	f.finish(worker, "done")

@@ -171,6 +171,19 @@ func (s *Server) collaborationArchiveDownload(w http.ResponseWriter, r *http.Req
 		}
 		findReview(view.ReviewHistory)
 		find(view.Deliverables)
+		if run.Office != nil && run.Loan == nil {
+			for _, message := range run.Office.Messages {
+				for _, file := range message.Attachments {
+					if file.ID == key {
+						name = file.Name
+						break
+					}
+				}
+				if name != "" {
+					break
+				}
+			}
+		}
 		for _, phase := range view.History {
 			if name != "" {
 				break

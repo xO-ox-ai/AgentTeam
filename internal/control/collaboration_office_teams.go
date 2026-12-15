@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// References are advisory. Never attach a fixed team's workflow, prompts,
+// References are advisory. Never attach an Elite Team's workflow, prompts,
 // models, device choices or author information to an office message.
 type officeHireSuggestion struct {
 	roleReference
@@ -21,7 +21,11 @@ func (s *Store) officeCandidates(run *collaborationRun) []officeHireSuggestion {
 	session := browserSession{Group: run.Group, AccountID: run.AccountID, Email: run.Email}
 	prefs := s.data.CatalogPreferences[run.Group]
 	used := map[string]bool{}
+	scope := run.Office.Messages[len(run.History)].Scope
 	for _, id := range run.Office.Members {
+		if !run.inOfficeScope(id, scope) {
+			continue
+		}
 		p := run.RoleProfiles[id]
 		used[p.ID] = true
 		used["name/"+strings.ToLower(p.Name)] = true
@@ -132,7 +136,7 @@ func (s *Store) officeTeamGuide(run *collaborationRun) string {
 	})
 	var out strings.Builder
 	seats, _ := json.Marshal(present)
-	out.WriteString("Current profile to roster member_id: " + string(seats) + "\nFixed team references (most preferred first):\n")
+	out.WriteString("Current profile to roster member_id: " + string(seats) + "\nElite Team references (most preferred first):\n")
 	for _, ref := range refs {
 		line, _ := json.Marshal(ref)
 		if out.Len()+len(line) > 24*1024 {

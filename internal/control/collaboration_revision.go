@@ -81,11 +81,11 @@ func (s *Server) reviseCollaboration(w http.ResponseWriter, r *http.Request, ses
 }
 
 func (s *Server) clearSettledCoordinatorLocked(run *collaborationRun) {
-	device := s.store.data.Devices[run.DeviceID]
+	device := s.store.data.Devices[run.coordinatorScope().DeviceID]
 	if run.ThreadID == "" || device == nil || device.Group != run.Group {
 		return
 	}
-	thread := s.store.data.Threads[threadKey(run.DeviceID, run.ThreadID)]
+	thread := s.store.data.Threads[threadKey(run.coordinatorScope().DeviceID, run.ThreadID)]
 	if thread == nil || thread.Group == run.Group && !thread.External && thread.ActiveTurnID == "" && collaborationThreadSettled(thread.Status) {
 		run.ThreadID = ""
 	}

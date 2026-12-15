@@ -207,6 +207,7 @@ func New(cfg Config) (*Server, error) {
 	mux.HandleFunc("DELETE /api/collaborations/{id}/office/members/{member}", s.authorized(s.dismissOfficeMember))
 	mux.HandleFunc("POST /api/collaborations/{id}/office/messages", s.authorized(s.sendOfficeMessage))
 	mux.HandleFunc("PUT /api/collaborations/{id}/office/timer", s.authorized(s.officeTimer))
+	mux.HandleFunc("PUT /api/collaborations/{id}/office/review", s.authorized(s.reviewOfficeDelivery))
 	mux.HandleFunc("GET /api/office-exchange", s.authorized(s.officeExchange))
 	mux.HandleFunc("GET /api/office-exchange/visits/{visit}", s.authorized(s.visitOffice))
 	mux.HandleFunc("GET /api/office-exchange/visits/{visit}/media/{key}", s.authorized(s.visitOfficeMedia))
@@ -269,7 +270,7 @@ func New(cfg Config) (*Server, error) {
 	mux.HandleFunc("POST /cloud/environment/{device}/validate", s.validate)
 	mux.HandleFunc("GET /relay/{device}", s.executorSocket)
 	if cfg.Web != nil {
-		for _, route := range []string{"/{$}", "/index.html", "/en/messages.json", "/zh-CN/messages.json", "/browser.js", "/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/collaboration.js", "/collaboration-office.js", "/collaboration-exchange.js", "/collaboration-office.css", "/collaboration-exchange.css", "/collaboration-chat.js", "/collaboration-json.js", "/collaboration-catalog.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/windows-bind.json", "/en/windows-bind.json", "/zh-CN/windows-bind.json", "/style.css", "/brand/{asset}"} {
+		for _, route := range []string{"/{$}", "/index.html", "/en/messages.json", "/zh-CN/messages.json", "/browser.js", "/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/collaboration.js", "/collaboration-office.js", "/collaboration-review.js", "/collaboration-desk.js", "/collaboration-scope.js", "/collaboration-tags.js", "/collaboration-uploads.js", "/collaboration-exchange.js", "/collaboration-office.css", "/collaboration-desk.css", "/collaboration-exchange.css", "/collaboration-chat.js", "/collaboration-json.js", "/collaboration-catalog.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/windows-bind.json", "/en/windows-bind.json", "/zh-CN/windows-bind.json", "/style.css", "/brand/{asset}"} {
 			mux.Handle("GET "+route, cfg.Web)
 		}
 	}
@@ -310,6 +311,10 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	if r.Method == "POST" && strings.HasPrefix(r.URL.Path, "/api/threads/") && strings.HasSuffix(r.URL.Path, "/messages") {
 		// At most 4 MiB of images and 8 MiB of files before base64 encoding.
 		limit = 17 * 1024 * 1024
+	}
+	if _, ok := v.(*officePost); ok {
+		// Only this request may carry up to 8 MiB before base64 encoding.
+		limit = 12 * 1024 * 1024
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	d := json.NewDecoder(r.Body)

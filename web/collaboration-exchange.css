@@ -66,7 +66,7 @@
 .exchange-card [data-room-op=remove] { color:#eaab9f }
 .exchange-message,.exchange-shared-detail p { white-space:pre-wrap; overflow-wrap:anywhere; color:#d7e4df; background:#151c1e; padding:10px 12px; line-height:1.7; border-radius:8px; max-height:40dvh; overflow:auto }
 .exchange-visit-head { justify-content:space-between; color:#e3cd99; padding:9px 14px; border-radius:12px; background:#332f22; font-size:13px }
-.is-visiting > :is(.collaboration-head,.collaboration-toolbar,[data-sign-inbox],[data-feedback]),
+.is-visiting > :is(.collaboration-nav,[data-sign-inbox],[data-feedback]),
 .is-visiting [data-office-room] :is(.office-compose,[data-stop],[data-more],[data-invite]) { display:none }
 .office-seat-main .office-guest { margin-bottom:3px }
 .office-notice { color:#98aca9; font-size:12px; justify-content:center; gap:6px; line-height:1.45; text-align:center; overflow-wrap:anywhere }

@@ -72,7 +72,7 @@ func (s *Server) suggestCollaborationWorkerThreadsLocked(run *collaborationRun, 
 	if len(collaborationPreviousWorkers(run)) == 0 {
 		return
 	}
-	used := map[string]bool{threadKey(run.DeviceID, run.ThreadID): true}
+	used := map[string]bool{threadKey(run.coordinatorScope().DeviceID, run.ThreadID): true}
 	for _, task := range proposed {
 		if task.ThreadID != "" {
 			used[threadKey(task.DeviceID, task.ThreadID)] = true
@@ -134,7 +134,7 @@ func collaborationPreviousWorkerResult(run *collaborationRun, task *collaboratio
 }
 
 func (s *Server) collaborationWorkerThreadAvailableLocked(run *collaborationRun, task collaborationTaskSpec, threadID, resolvedProjectID string) bool {
-	if threadID == "" || (task.DeviceID == run.DeviceID && threadID == run.ThreadID) {
+	if threadID == "" || (task.DeviceID == run.coordinatorScope().DeviceID && threadID == run.ThreadID) {
 		return false
 	}
 	device, err := s.collaborationTargetLocked(run.Group, task.DeviceID, task.ProjectID, threadID, true)
@@ -154,7 +154,7 @@ func (s *Server) collaborationWorkerThreadAvailableLocked(run *collaborationRun,
 		default:
 			continue
 		}
-		if other.DeviceID == task.DeviceID && other.ThreadID == threadID {
+		if other.coordinatorScope().DeviceID == task.DeviceID && other.ThreadID == threadID {
 			return false
 		}
 		for _, worker := range other.Tasks {

@@ -1,0 +1,94 @@
+/* Owner's desk. Keep filters in reach while browsing a long delivery history. */
+.collaboration-nav .boss-desk-button { position:relative; display:flex; align-items:center; justify-content:center; gap:7px; color:#e6eddb; min-height:38px }
+.boss-desk-button b { color:#2e2410; background:#ffcf82; font-size:11px; border-radius:10px; min-width:18px; line-height:18px; padding:0 4px }
+.collaboration-nav .nav-short { display:none }
+.collaboration-nav :is(.nav-full,.nav-short) { font:inherit }
+dialog.boss-desk {
+  position:fixed; inset:0; margin:0 0 0 auto; padding:0;
+  width:min(560px,100vw); max-width:100vw; height:var(--app-height,100dvh); max-height:100dvh;
+  border:0; border-left:1px solid #405051; border-radius:18px 0 0 18px; background:#161e22;
+  color:#ebf0ed; box-shadow:-18px 0 60px #050a0d52; overflow:hidden;
+  --pad:24px;
+}
+.boss-desk[open] { display:flex; flex-direction:column }
+.boss-desk::backdrop { background:#080f136e; backdrop-filter:blur(2px) }
+.boss-desk :is(header, footer, h2, .desk-who, .desk-filter, .desk-tabs) { display:flex; align-items:center; gap:10px; min-width:0 }
+.boss-desk header, .boss-desk footer, .desk-who { justify-content:space-between }
+.boss-desk > header { padding:20px var(--pad) 12px }
+.boss-desk h2 { font-size:20px; font-weight:620 }
+.boss-desk h2 svg { width:32px; height:29px }
+.boss-desk .icon-button { width:42px; height:42px; font-size:22px }
+.boss-desk .desk-tabs { gap:4px; padding:0 var(--pad); border-bottom:1px solid #384548 }
+.desk-tabs button {
+  display:flex; align-items:center; justify-content:center; gap:5px; flex:1;
+  background:transparent; color:#bdcbcc; border-bottom:2px solid transparent; padding:11px 3px; font-size:14px;
+}
+.desk-tabs button[aria-pressed=true] { color:var(--accent); border-bottom-color:var(--accent) }
+.desk-tabs span { color:inherit; background:#ffffff0b; border-radius:6px; padding:2px 6px; font-size:12px; font-variant-numeric:tabular-nums }
+.desk-filter { padding:16px var(--pad) }
+.desk-filter :is(input,select) {
+  min-width:0; margin:0; background:#10171b; border:1px solid #3c494d; color:#e0eae8;
+  border-radius:9px; padding:8px 10px; font-size:14px; min-height:42px;
+}
+.desk-filter input { flex:1 }
+.desk-filter select { width:33%; text-overflow:ellipsis }
+.desk-list { min-height:0; overflow:auto; overscroll-behavior:contain; padding:0 var(--pad) max(18px,env(safe-area-inset-bottom)); scrollbar-width:thin; scrollbar-color:#435456 transparent }
+.desk-card,.desk-summary { padding:18px; border-radius:13px; border:1px solid #39494f; background:#202a30; margin-bottom:12px; overflow-wrap:anywhere }
+.desk-card header strong { font-size:16px; font-weight:600 }
+.desk-tag { flex:none; color:#c0d4de; background:#2f4049; padding:4px 8px; border-radius:6px; font-size:12px }
+.desk-card:is([data-kind=approval],[data-kind=review],[data-kind=hire],[data-kind=hired]) .desk-tag { color:#ffda9d; background:#433825 }
+.desk-card:is([data-kind=failed],[data-kind=verify],[data-kind=returned]) .desk-tag { color:#ffb8b0; background:#482f31 }
+.desk-card[data-kind=completed] .desk-tag,.desk-tag[data-live=true] { color:#c1ed9f; background:#324933 }
+.desk-who { margin-block:9px; font-size:13px; color:#d0d8c8 }
+.desk-who time { flex:none; margin-inline-start:auto; font-size:12px; color:#adbbbd }
+.desk-card p,.desk-card h3 { display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden; line-height:1.65; font-size:14px }
+.desk-card h3 { -webkit-line-clamp:2; font-weight:550; margin:8px 0 4px }
+.desk-card p { -webkit-line-clamp:3; color:#c5d1d3 }
+.desk-card small { color:#b3c6c8; font-size:12px }
+.desk-card > small { display:block; margin-top:9px }
+.desk-card footer { flex-wrap:wrap; margin-top:15px }
+.desk-card button { font-size:13px; min-height:38px }
+.desk-card .secondary { margin-left:auto; padding:8px 12px; color:#d0f5b1; background:#314331; border-color:#536f49 }
+.desk-card .secondary:hover { background:#40583a }
+.desk-summary { background:linear-gradient(110deg,#20352c,#1e302e); border-color:#425e4f }
+.desk-summary h3 { font-size:14px; font-weight:550 }
+.desk-summary > div { display:flex; gap:12px; margin-block:12px }
+.desk-summary span { flex:1; color:#bdd0c8; font-size:12px }
+.desk-summary b { display:block; color:#d2f4b7; font-size:24px; font-weight:600; font-variant-numeric:tabular-nums }
+.desk-summary p { font-size:12px; color:#aec3bc; line-height:1.6 }
+.desk-brief label { display:flex; align-items:center; gap:10px; margin:10px 0 0; font-size:12px; color:#c4d5cf }
+.desk-brief progress { flex:1; height:6px; min-width:0; accent-color:var(--accent) }
+.desk-empty { padding:clamp(28px,9dvh,90px) 18px; text-align:center; color:#c6d1d0; font-size:14px }
+.desk-empty svg { width:56px; height:52px }
+.desk-empty h3 { margin:16px 0 8px; font-size:17px }
+.desk-empty p { margin:auto; max-width:330px; font-size:14px; color:#acbcba; line-height:1.65 }
+@media (max-width: 1220px) {
+  .collaboration-nav .boss-desk-button { flex:none; min-width:42px }
+  .boss-desk-button > span { display:none }
+  .boss-desk-button b { position:absolute; right:-4px; top:-6px; box-shadow:0 0 0 2px #141d1b }
+}
+@media (max-width: 760px) {
+  .collaboration-nav .nav-full { display:none }
+  .collaboration-nav .nav-short { display:inline }
+  .has-office .collaboration-nav .boss-desk-button { flex:none; min-height:36px; min-width:44px }
+  dialog.boss-desk {
+    --pad:14px;
+    margin:auto 0 0; width:100vw; height:min(88dvh,var(--app-height,100dvh)); border:0;
+    border-top:1px solid #405051; border-radius:18px 18px 0 0;
+  }
+  .boss-desk > header { padding-block:9px 6px }
+  .boss-desk h2 { font-size:18px }
+  .boss-desk .desk-tabs { gap:2px }
+  .desk-tabs button { min-width:0; font-size:12px; gap:4px; min-height:44px }
+  .desk-tabs span { font-size:11px; padding:2px 4px }
+  .desk-filter { padding-block:10px }
+  .desk-filter :is(input,select) { font-size:16px; padding-inline:8px }
+  .desk-filter select { width:36% }
+  .desk-card,.desk-summary { padding:13px }
+  .desk-card button { min-height:42px }
+}
+@media (max-width: 365px) {
+  dialog.boss-desk { --pad:9px }
+  .desk-tabs button { font-size:11px; padding-inline:1px }
+  .desk-card header { align-items:flex-start; flex-wrap:wrap }
+}

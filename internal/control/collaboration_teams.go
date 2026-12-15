@@ -216,7 +216,7 @@ func (s *Server) fixedTeams(w http.ResponseWriter, r *http.Request, session brow
 				delete(data.FixedTeams, created.ID)
 			}
 		}
-		fail(w, 500, "无法保存固定小队")
+		fail(w, 500, "无法保存精英团队")
 		return
 	}
 	writeJSON(w, 200, map[string]string{"selected": data.SelectedTeams[session.Group]})
@@ -319,7 +319,7 @@ func (t *fixedTeam) instructions() string {
 	if t.AllowAdditionalRoles {
 		b.WriteString("\n优先使用以下固定工位，保留指定人数、分工和流程。职责不足时，自行从本轮可用角色增补工位，无需提问。增补节点使用新 ID 并按实际输入填写依赖。")
 	} else {
-		b.WriteString("\n固定小队有优先权。只能从以下工作角色派工，每个所选角色都要使用。按下列数量安排独立工位。")
+		b.WriteString("\n精英团队有优先权。只能从以下工作角色派工，每个所选角色都要使用。按下列数量安排独立工位。")
 	}
 	for _, m := range t.Members {
 		if m.Profile.Role == "coordinator" {
@@ -364,15 +364,15 @@ func (t *fixedTeam) validateTasks(tasks []collaborationTaskSpec, edited bool, co
 			continue // General task validation also checks the run's role snapshot.
 		}
 		if !ok || m.Profile.Role != task.Role {
-			issues = append(issues, taskValidationIssue(task.ID, "role", "此角色不属于固定小队", "选择小队内的角色。"))
+			issues = append(issues, taskValidationIssue(task.ID, "role", "此角色不属于精英团队", "选择小队内的角色。"))
 			continue
 		}
 		counts[id]++
 		if m.ExecutionMode != "" && m.ExecutionMode != task.ExecutionMode {
-			issues = append(issues, taskValidationIssue(task.ID, "execution_mode", "执行方式与固定小队不符", "使用小队指定的执行方式。"))
+			issues = append(issues, taskValidationIssue(task.ID, "execution_mode", "执行方式与精英团队不符", "使用小队指定的执行方式。"))
 		}
 		if edited && !reflect.DeepEqual(task.ModelSelection, config.forRole(id)) {
-			issues = append(issues, taskValidationIssue(task.ID, "model_selection", "模型配置与固定小队不符", "恢复小队模型配置。"))
+			issues = append(issues, taskValidationIssue(task.ID, "model_selection", "模型配置与精英团队不符", "恢复小队模型配置。"))
 		}
 	}
 	for _, m := range t.Members {
@@ -381,7 +381,7 @@ func (t *fixedTeam) validateTasks(tasks []collaborationTaskSpec, edited bool, co
 		}
 		n := counts[m.Profile.ID]
 		if n == 0 || m.Count > 0 && n != m.Count {
-			issues = append(issues, collaborationValidationIssue{Field: "tasks", Message: fmt.Sprintf("固定小队的「%s」工位数量不符（现有 %d）", m.Profile.Name, n), Suggestion: "按所选小队配置调整草案。"})
+			issues = append(issues, collaborationValidationIssue{Field: "tasks", Message: fmt.Sprintf("精英团队的「%s」工位数量不符（现有 %d）", m.Profile.Name, n), Suggestion: "按所选小队配置调整草案。"})
 		}
 	}
 	return issues

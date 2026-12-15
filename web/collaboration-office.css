@@ -62,6 +62,24 @@
 .office-section { padding:13px 14px 8px }
 .office-section h3 { font-size:13px; font-weight:600; letter-spacing:.025em }
 .office-section h3 span { margin-left:4px }
+.toolbar-icon, [data-roster-toggle], [data-switch-rooms] { display:none }
+.collaboration-nav { display:contents }
+.has-office .collaboration-toolbar { flex-wrap:nowrap; gap:6px }
+.has-office .collaboration-run-picker { min-width:0; flex-wrap:nowrap; gap:6px }
+.has-office .collaboration-toolbar button { flex:none; width:40px; height:38px; padding:0; border:1px solid #344038; border-radius:9px }
+.has-office .toolbar-icon { display:block; margin:auto }
+.has-office .collaboration-toolbar span {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+}
+@media (min-width: 1040px) {
+  .has-office .collaboration-nav { display:flex; align-items:center; gap:clamp(10px,1.3vw,26px) }
+  .has-office .collaboration-nav .collaboration-head { display:contents }
+  .has-office .collaboration-nav h1 { white-space:nowrap }
+  .has-office .collaboration-nav .collaboration-actions { order:1; margin-left:auto; flex-wrap:nowrap }
+  .has-office .collaboration-nav .collaboration-toolbar { flex:1; min-width:0; max-width:430px }
+  .has-office .collaboration-run-picker, .has-office .collaboration-run-picker label { flex:1 }
+  .has-office .collaboration-toolbar select { width:100%; min-height:38px; font-size:14px }
+}
 [data-office-room] .office-section .office-add { color:var(--accent); font-size:12px; padding:6px; background:#bbf17c0b }
 .office-roster, .office-log, .office-thread, .office-mentions { overflow:auto; scrollbar-width:thin; scrollbar-color:#39484f transparent; overscroll-behavior:contain }
 .office-roster { padding:0 8px 8px }
@@ -114,7 +132,7 @@
 .office-plan p { margin:2px 0 0; white-space:pre-wrap }
 .office-hiring { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px }
 [data-office-room] .office-hiring button { font-size:12px; padding:6px 9px; white-space:normal; overflow-wrap:anywhere }
-.office-text-controls { gap:12px; margin-top:6px }
+.office-text-controls { flex-wrap:wrap; gap:3px 12px; margin-top:6px }
 [data-office-room] .office-text-controls button, [data-office-room] .office-file .office-forward { font-size:12px; color:#b9dba5; padding:3px 0; width:fit-content }
 .office-file { margin-left:50px; width:min(450px,calc(100% - 50px)) }
 .office-pending { color:#abd69a; font-size:12px }
@@ -137,7 +155,7 @@
 [data-office-room] .office-main .office-new { position:absolute; bottom:8px; left:50%; transform:translateX(-50%); font-size:12px; padding:5px 12px; color:var(--accent); background:#26342b }
 .office-mentions, .office-menu { background:#222d34; border:1px solid #435254; border-radius:10px; box-shadow:0 10px 24px #0007; padding:5px }
 .office-mentions { position:absolute; left:0; bottom:calc(100% + 5px); width:min(300px,100%); max-height:min(235px,32vh); z-index:2 }
-.office-menu { position:fixed; z-index:12; min-width:150px; max-height:85vh; overflow:auto }
+.office-menu { position:fixed; z-index:12; min-width:150px; max-height:calc(var(--app-height,100dvh) - 16px); overflow:auto }
 .office-mentions button, .office-menu button { width:100%; padding:8px 12px; text-align:left; overflow-wrap:anywhere }
 .office-menu button { display:block }
 [data-office-room] .office-menu [data-option="fire"] { color:#ffa8a2; border-top:1px solid #394448; border-radius:0 }
@@ -167,52 +185,286 @@
 .office-candidates details { font-size:12px }
 .office-modal .office-error, .office-bubble .office-error { color:#ffb4a4 }
 .office-modal .office-error:not(:empty) { margin-top:9px }
-@container room (max-width: 950px) {
+
+/* Keep chat and its composer on the same reading column on wide displays. */
+@container room (min-width: 950px) {
+  .office-grid { --chat-width:1000px; --chat-inset:clamp(20px,2.1cqw,38px) }
+  .office-head { padding:14px clamp(18px,1.7cqw,32px) }
+  .office-title h2 { font-size:18px }
+  .office-head small, .office-seat small, .office-author time, .office-thread time { font-size:12px }
+  .office-controls { gap:12px }
+  .office-controls button { padding:7px 14px; min-height:42px; font-size:13px }
+  .office-clock time { font-size:16px }
+  .office-people { flex-basis:clamp(224px,21cqw,306px) }
+  .office-section { padding:16px 16px 10px }
+  .office-section h3, .office-seat-main { font-size:14px }
+  [data-office-room] .office-section .office-add { font-size:13px; padding:8px }
+  .office-roster { padding:0 10px 12px }
+  .office-seat { margin:5px 0 }
+  .office-seat-main { padding-block:11px; gap:clamp(8px,.85cqw,14px) }
+  .office-seat-main canvas { width:clamp(70px,7cqw,104px) }
+  .office-log { padding:clamp(20px,2cqw,36px) var(--chat-inset) 0 }
+  .office-log > div { max-width:var(--chat-width); margin:0 auto 22px }
+  .office-content { max-width:min(86%,44rem) }
+  .office-line { gap:12px }
+  .office-avatar { width:44px; height:44px }
+  .office-author { font-size:13px; margin-bottom:6px }
+  .office-bubble { padding:12px 16px; font-size:15px }
+  .office-plan, .office-source { margin-left:56px; max-width:calc(100% - 56px); font-size:13px }
+  .office-file { margin-left:56px; max-width:calc(100% - 56px) }
+  .office-plan { padding:10px 14px }
+  .office-compose { width:min(100%,calc(var(--chat-width) + 2 * var(--chat-inset))); align-self:center; padding:8px var(--chat-inset) 20px }
+  .office-editor { padding:12px 16px }
+  .office-editor textarea { font-size:15px }
+  [data-office-room] .office-shortcuts button { padding:6px 9px; font-size:13px }
+  .office-compose-actions .primary { min-width:84px; min-height:38px }
+  .office-detail { flex-basis:clamp(306px,30cqw,488px); padding-bottom:16px }
+  .office-detail .office-section { padding:13px 18px }
+  .office-thread { padding:18px; font-size:14px }
+  .office-thread article > p { padding:9px 12px }
+  .office-detail > .secondary { margin-inline:18px }
+}
+@container room (width < 950px) {
   .office-detail { position:absolute; z-index:3; inset:0 0 0 auto; width:min(400px,100%); box-shadow:-8px 0 35px #0006 }
 }
 @container room (max-width: 730px) {
   .office-grid { flex-direction:column }
   .office-people { flex:none; border:0; border-bottom:1px solid var(--office-border); flex-direction:row; align-items:center }
-  .office-people .office-section { padding:6px 7px; gap:2px; flex-direction:column; flex:none; min-width:74px }
-  .office-people .office-section h3 { font-size:11px }
-  .office-roster { display:flex; padding:0; flex:1; min-width:0 }
-  .office-seat { flex:none; max-width:184px; margin:3px 2px }
+  .office-people .office-section { padding:2px 6px; gap:0; flex-direction:column; flex:none }
+  .office-people .office-section h3 { font-size:12px; position:relative; display:flex; align-items:center; min-height:33px; padding-inline:3px 18px }
+  .office-people [data-roster-toggle] { display:flex; align-items:center; justify-content:flex-end; position:absolute; inset:0; width:100%; padding:0 }
+  [data-roster-toggle] svg { width:15px; height:15px; color:var(--accent) }
+  [data-roster-toggle][aria-expanded=true] svg { transform:rotate(180deg) }
+  [data-office-room] .office-section .office-add { min-height:33px; padding:4px 6px }
+  .office-roster { display:flex; padding:0; flex:1; min-width:0; scroll-snap-type:x proximity }
+  .office-seat { flex:none; max-width:190px; margin:3px 1px; scroll-snap-align:start }
   .office-seat-main { padding:5px; gap:6px }
   .office-seat-main canvas { width:54px }
   .office-seat-main strong { font-size:12px }
-  .office-seat-main small { font-size:10px; margin:0 }
-  .office-head { padding:9px 10px }
-  .office-controls { gap:4px }
-  .office-controls button { padding:4px 6px; font-size:11px; gap:3px; min-height:34px }
+  .office-seat-main small { font-size:11px; margin:2px 0 0 }
+  [data-office-room] .office-seat .office-more { width:34px; min-height:42px }
+  .office-people[data-expanded] { position:absolute; inset:0; z-index:2; flex-direction:column; align-items:stretch }
+  .office-people[data-expanded] .office-section { flex-direction:row; padding:6px 12px; border-bottom:1px solid var(--office-border) }
+  .office-people[data-expanded] .office-section h3 { font-size:14px; min-height:40px }
+  .office-people[data-expanded] .office-roster { display:block; padding:4px 9px; scroll-snap-type:none }
+  .office-people[data-expanded] .office-seat { max-width:none; margin:5px 0 }
+  .office-people[data-expanded] .office-seat-main { gap:12px; padding:8px }
+  .office-people[data-expanded] canvas { width:78px }
+  .office-people[data-expanded] strong { display:block; font-size:14px }
+  .office-people[data-expanded] small { font-size:12px }
+  .office-people[data-expanded] + .office-main,
+  .office-grid:has(.office-detail:not([hidden])) > :is(.office-people,.office-main) { visibility:hidden }
+  .office-detail { width:100%; border:0 }
+  .office-detail .office-section { padding:4px 10px 4px 14px }
+  .office-detail [data-dismiss] { width:42px; min-height:42px; flex:none }
+  .office-thread { padding:12px; font-size:14px }
+  .office-head { padding:8px 10px }
+  .office-controls { gap:5px }
+  .office-controls button { padding:4px 7px; font-size:12px; gap:4px; min-height:39px }
   .office-controls svg, .office-stop img { width:24px; height:21px }
-  .office-compose-actions small { display:none }
   .office-clock time { font-size:13px }
   .office-title { gap:7px }
   .office-title h2 { font-size:14px }
-  .office-title small { font-size:10px }
+  .office-title small { font-size:11px }
   .office-log { padding:12px }
   .office-avatar { width:32px; height:32px }
   .office-bubble { padding:8px 10px }
-  .office-compose { padding:6px 9px 9px }
-  .office-shortcuts { gap:1px }
-  [data-office-room] .office-shortcuts button { padding:4px; font-size:11px }
-  .office-editor textarea, .office-modal input, .office-modal textarea, .office-modal select { font-size:16px }
-  .office-candidates canvas { width:54px }
+  .office-content { max-width:calc(100% - 42px) }
+  .office-plan, .office-source, .office-file { margin-left:42px; max-width:calc(100% - 42px) }
+  .office-text-controls { column-gap:10px }
+  [data-office-room] .office-text-controls button { min-height:32px }
+  .office-compose { padding:2px 9px max(9px,env(safe-area-inset-bottom)) }
+  .office-editor { display:flex; align-items:flex-end; gap:6px; padding:5px 5px 5px 10px }
+  .office-editor textarea {
+    flex:1; min-width:0; width:auto; field-sizing:content; resize:none; min-height:40px;
+    max-height:min(120px,calc(var(--app-height,100dvh) * .23)); margin:0; padding:8px 0; font-size:16px;
+  }
+  .office-compose-actions { flex:none; max-width:40% }
+  .office-compose-actions small { display:none }
+  .office-compose-actions .primary { min-height:40px; padding:6px 13px; white-space:normal; overflow-wrap:anywhere }
+  .office-shortcuts { gap:1px; padding-bottom:3px; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin }
+  [data-office-room] .office-shortcuts button { padding:4px; font-size:12px; min-height:36px; flex:none; white-space:nowrap }
+  .office-warning:not(:empty), [data-forwarding] { max-height:calc(var(--app-height,100dvh) * .16); overflow:auto }
+  .office-mentions { max-height:min(235px,calc(var(--app-height,100dvh) * .42)) }
+  .office-menu button, .office-mentions button { min-height:42px }
   .office-welcome canvas { width:105px; margin-bottom:10px }
   .office-welcome h3 { font-size:16px }
 }
+@container room (max-width: 360px) {
+  .office-head { padding-inline:8px; gap:4px }
+  .office-controls button { gap:2px; padding-inline:5px }
+  .office-clock time { letter-spacing:0 }
+  .office-log { padding-inline:8px }
+  .office-compose { padding-inline:6px }
+  [data-office-room] .office-shortcuts button { font-size:11px; gap:3px }
+}
 @media (max-width: 760px) {
-  .collaboration-view.has-office { gap:6px; padding:7px }
-  .has-office .collaboration-head { gap:5px }
-  .has-office .collaboration-head h1 { font-size:16px }
-  .has-office .collaboration-head button { padding:6px; font-size:11px }
-  .has-office .collaboration-run-picker { gap:4px }
-  .has-office .collaboration-run-picker select { max-width:35vw }
-  .has-office .collaboration-toolbar button { padding:3px }
+  .collaboration-view.has-office { gap:6px; padding:6px }
+  .has-office .collaboration-nav .collaboration-head > div:first-child {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+  }
+  .has-office .collaboration-nav .collaboration-actions { width:100%; gap:5px; flex-wrap:nowrap }
+  .has-office .collaboration-head button { flex:1 1 auto; min-height:36px; padding:5px; font-size:12px; white-space:normal }
+  .has-office .collaboration-run-picker, .has-office .collaboration-run-picker label { flex:1 }
+  .has-office .collaboration-run-picker select { max-width:100%; width:100%; min-height:38px; font-size:16px; padding:5px 8px }
+  .has-office:not(:has([data-switch-rooms][aria-expanded=true])) .collaboration-toolbar { display:none }
+  .has-office:not(.is-visiting) .office-title { position:relative; padding-right:18px; min-height:40px }
+  .has-office:not(.is-visiting) [data-switch-rooms] {
+    display:flex; position:absolute; inset:0; padding:0; justify-content:flex-end; align-items:center; width:100%;
+  }
+  [data-switch-rooms] svg { width:15px; height:15px; color:var(--accent) }
+  [data-switch-rooms][aria-expanded=true] svg { transform:rotate(180deg) }
+  .has-office [data-office-room] { min-height:0 }
+  .office-modal :is(input,textarea,select) { font-size:16px }
+  .office-candidates canvas { width:54px }
 }
 @media (max-height: 600px) {
-  .collaboration-view.has-office { min-height:0 }
-  .has-office [data-office-room] { min-height:345px }
+  .collaboration-view.has-office { gap:4px; padding:4px }
+  .has-office [data-office-room] { min-height:0 }
   .office-welcome canvas { display:none }
   .office-welcome p { margin:4px auto }
+  .has-office:has(.office-editor textarea:focus) > .collaboration-nav,
+  .has-office:has(.office-editor textarea:focus) .office-people { display:none }
+}
+@media (max-width: 1024px) {
+  .keyboard-open .has-office > .collaboration-nav,
+  .keyboard-open .has-office .office-people { display:none }
+}
+
+/* Human acceptance stays separate from worker status and execution approvals. */
+.office-checks { margin-top:8px; border-top:1px solid #66825f; padding-top:6px; font-size:13px; white-space:normal }
+.office-checks summary, .review-fix summary { cursor:pointer; color:#cef6ae }
+.office-checks ul { margin:6px 0 0; padding-left:20px }
+[data-office-room] .office-shortcuts [data-filled] { color:var(--accent); background:#344831 }
+.office-receipt { display:flex; justify-content:flex-start; margin:-8px 0 0 50px }
+[data-office-room] .office-receipt button { padding:5px 12px; border:1px solid #475355; background:#212b30; color:#c4d7db; font-size:13px }
+[data-office-room] .office-receipt [data-state=accepted] { border-color:#527050; background:#273d2c; color:#cef2ac }
+[data-office-room] .office-receipt [data-state=returned] { border-color:#845e3f; background:#3b3125; color:#ffd5a3 }
+.office-log > .office-target { outline:2px solid var(--accent); outline-offset:3px; border-radius:10px }
+dialog.office-modal:has(.office-review) { width:min(740px,calc(100vw - 16px)) }
+.office-review { display:grid; gap:10px; overflow-wrap:anywhere; min-width:0; grid-template-columns:minmax(0,1fr); font-size:14px }
+.office-review h3 { font-size:14px; margin:6px 0 0 }
+.office-review h3 span { color:var(--accent) }
+.office-review p { white-space:pre-wrap; line-height:1.65 }
+.office-review > p:first-of-type { max-height:18dvh; overflow:auto; color:#d3dfd9 }
+.review-outputs { overflow:auto; max-height:34dvh; border:1px solid #34433e; border-radius:10px; background:#131b1b }
+.review-outputs article { padding:12px 15px }
+.review-outputs article + article { border-top:1px solid #34433e }
+.review-outputs strong { color:#cbe7ae }
+.review-outputs p { margin-top:6px }
+.review-state { color:#d9ecc0; font-size:13px }
+.office-review .review-check { display:flex; gap:10px; align-items:center; margin:0; padding:9px; background:#24302b; border-radius:8px; font-size:14px }
+.office-review .review-check input { flex:none; width:18px; height:18px; margin:0; accent-color:var(--accent) }
+.review-fix { border-block:1px solid #35453c; padding:10px 0 }
+.review-fix summary { color:#edc995 }
+.review-fix select { margin-block:6px }
+@container room (max-width: 730px) {
+  .office-receipt { margin-left:42px }
+  .office-receipt button { min-height:36px }
+  .office-review .review-check, .review-fix summary { min-height:40px }
+  .review-fix summary { padding:9px 0 }
+  [data-office-room] .office-shortcuts button { gap:3px; font-size:11px }
+}
+@container room (max-width: 410px) {
+  [data-office-room] .office-shortcuts button { gap:2px; padding-inline:3px }
+  [data-office-room] .office-shortcuts [data-checks]:not([data-filled]) span { display:none }
+  [data-office-room] .office-shortcuts [data-checks] { min-width:32px; justify-content:center }
+}
+
+/* Device labels and explicit work scopes share a compact, touch-friendly picker. */
+.collaboration-dialog:has([data-form=pool]) { width:min(820px,calc(100vw - 20px)) }
+.collaboration-dialog [data-form=pool] .collaboration-pool-item { padding:16px 0; gap:10px 18px }
+.device-tags { grid-column:1/-1; min-width:0 }
+.device-tags summary,.office-location summary { cursor:pointer; color:#c9e7b4; padding:7px 0; font-size:13px; overflow-wrap:anywhere }
+.device-tags summary .tag-values { color:#b4c5c8; margin-left:12px; font-size:12px }
+.device-tags details[open],.scope-tags[open] { background:#141c1a; padding:6px 14px 12px; border:1px solid #36483e; border-radius:10px }
+.device-tags h4 { margin:13px 0 7px; font-size:13px; font-weight:550; color:#becbc5 }
+.device-tags .manual-label { display:flex; align-items:center; gap:8px; min-height:32px; font-size:13px }
+.collaboration-dialog .device-tags .manual-label input { width:16px; height:16px; margin:0; accent-color:var(--accent) }
+.work-tag-list,.custom-label,.scope-quick { display:flex; align-items:center; gap:7px; flex-wrap:wrap }
+.custom-label { margin-top:10px }
+.custom-label input { flex:1; margin:0; min-height:39px; padding:7px 10px; min-width:110px }
+.custom-label .secondary { min-height:39px; font-size:13px }
+.tag-error { color:#ffb6a6; font-size:13px; margin-top:5px }
+.collaboration-dialog .work-tag-list .work-tag {
+  display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:500;
+  white-space:normal; overflow-wrap:anywhere; max-width:100%; padding:6px 10px; color:#c8d0ce;
+  border:1px solid #394b46; background:#1b2527; border-radius:8px;
+}
+.collaboration-dialog .work-tag-list .work-tag:hover { border-color:#739375 }
+.collaboration-dialog .work-tag-list .work-tag[aria-pressed=true] { background:#2c412c; border-color:#83b364; color:#c9f4a6 }
+.work-tag[aria-pressed=true]::before { content:"✓"; margin-right:4px }
+.office-location { margin-block:10px 16px; padding-bottom:10px; border-bottom:1px solid #3a463d; min-width:0 }
+.scope-selectors { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.scope-selectors select { text-overflow:ellipsis }
+.office-location p { overflow-wrap:anywhere }
+.office-location [data-scope-path] { color:#cadbc1 }
+.office-location [data-scope-staff]:not(:empty) { color:#f0d4a6; max-height:88px; overflow:auto }
+.scope-quick button { font-size:13px; padding:8px 10px }
+.office-location [data-clear-scope] { margin-top:6px; font-size:13px }
+.office-context-bar { display:flex; align-items:center; gap:6px; min-width:0; max-width:100% }
+[data-office-room] .office-context-bar button { display:flex; align-items:center; gap:6px; min-width:0; font-size:12px; padding:5px 8px; color:#c3d5d7 }
+.office-context-bar button span { text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
+.office-context-bar b { font-weight:500; color:#bde298; font-size:14px }
+[data-office-room] .office-context-bar [data-pinned] { color:var(--accent); background:#2a392c }
+.office-route { max-height:min(110px,calc(var(--app-height,100dvh)*.19)); overflow:auto; margin:4px 0 7px; padding:7px 10px; background:#352f23; color:#ffda9b; font-size:12px; border-radius:8px; overflow-wrap:anywhere }
+[data-office-room] .office-route button { margin:4px 4px 0 0; padding:6px 9px; color:#cdf6aa; border:1px solid #655c47 }
+.office-route span { display:block }
+.office-station { flex:none; display:flex; flex-direction:column; align-items:stretch; gap:4px }
+.office-station em { display:block; width:0; min-width:100%; font:500 10px/1.35 Consolas,monospace; color:#b4c6bf; text-align:center; text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
+.office-seat-details { flex:none; padding:8px 14px; color:#b6ccbb; font-size:12px; overflow-wrap:anywhere; background:#15201f; max-height:18%; overflow:auto }
+.office-hiring small { width:100% }
+@container room (min-width: 1090px) {
+  .office-compose { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center }
+  .office-compose > :not(.office-shortcuts,.office-context-bar) { grid-column:1/-1 }
+  .office-context-bar { padding-bottom:6px }
+  .office-grid:has(.office-detail:not([hidden])) .office-compose { display:block }
+}
+@container room (max-width: 730px) {
+  .office-people:not([data-expanded]) .office-seat-main canvas { width:58px }
+  .office-station em { font-size:10px }
+  .office-people[data-expanded] .office-station em { font-size:11px }
+  .office-context-bar { min-height:32px }
+  .office-context-bar button { min-height:32px }
+  .office-people:not([data-expanded]) .office-seat-main small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+}
+@media (max-width: 760px) {
+  .collaboration-dialog .work-tag-list .work-tag { min-height:38px; padding-inline:9px }
+  .device-tags details[open], .scope-tags[open] { padding:6px 8px 10px }
+  .device-tags .tag-groups { max-height:39dvh; overflow:auto; overscroll-behavior:contain }
+  .device-tags summary,.office-location summary { min-height:38px; padding-block:9px }
+  .scope-selectors { grid-template-columns:minmax(0,1fr); gap:0 }
+  .scope-selectors label { margin-top:8px }
+  .collaboration-dialog [data-form=pool] :is(input,select) { font-size:16px }
+  .collaboration-dialog [data-form=pool] .collaboration-pool-item { gap:4px 8px; grid-template-columns:minmax(0,1fr) 84px }
+}
+
+/* Keep the file picker reachable when a project path fills the whole bar. */
+[data-office-room] [data-attach] { flex:none; gap:4px; margin-inline-start:auto; margin-inline-end:6px }
+[data-office-room] [data-attach] svg { color:#badf98 }
+.office-uploads { display:flex; gap:6px; padding-block:3px 6px; overflow:auto; max-width:100%; min-width:0 }
+.office-uploads > span { border-radius:8px; color:#dbe6e2; background:#263631; padding-left:8px; display:flex; align-items:center; gap:5px; flex:none; max-width:75% }
+.office-uploads span span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px }
+.office-uploads img { width:26px; height:26px; border-radius:3px; object-fit:cover }
+[data-office-room] .office-uploads button { color:inherit; padding:4px 8px; min-width:32px; min-height:32px }
+.office-sent-files { display:flex; flex-wrap:wrap; gap:10px; margin-top:8px; font-size:13px; white-space:normal }
+.office-sent-files > div { max-width:100%; align-content:end }
+.office-sent-files a { display:block; overflow-wrap:anywhere; color:inherit }
+.office-sent-files img { display:block; width:auto; height:auto; max-width:min(180px,100%); max-height:130px; border-radius:7px; margin-block:6px; object-fit:contain }
+@container room (max-width: 730px) {
+  [data-office-room] [data-attach] { margin-inline-end:0; padding-inline:9px }
+  [data-office-room] [data-work-scope] { flex:1 }
+}
+
+/* A long device list or expanded tag group should never bury Save below
+   the keyboard. Scroll the fields underneath the visible dialog actions. */
+@media (max-width: 760px) {
+  .collaboration-dialog:is(.office-modal,:has([data-form=pool])) {
+    scroll-padding-bottom:80px;
+    max-height:calc(var(--app-height,100dvh) - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  .collaboration-dialog:is(.office-modal,:has([data-form=pool])) form > .collaboration-actions:last-child {
+    position:sticky; z-index:3; bottom:-14px; background:#1a201d; border-top:1px solid #344038;
+    margin:10px -14px -14px; padding:9px 14px max(10px,env(safe-area-inset-bottom));
+  }
 }

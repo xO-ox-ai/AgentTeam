@@ -160,7 +160,7 @@ func (t *fixedTeam) checkWorkflow(tasks []collaborationTaskSpec, gates []collabo
 		return nil
 	}
 	graph := t.Workflow
-	mismatch := collaborationValidationIssue{Field: "tasks", Message: "节点、依赖或判定与固定小队流程不符", Suggestion: "保留模板流程，可修改任务说明及本次执行终端。"}
+	mismatch := collaborationValidationIssue{Field: "tasks", Message: "节点、依赖或判定与精英团队流程不符", Suggestion: "保留模板流程，可修改任务说明及本次执行终端。"}
 	extras := t.extraWorkflowNodes(tasks)
 	for _, task := range tasks {
 		if !extras[task.ID] {

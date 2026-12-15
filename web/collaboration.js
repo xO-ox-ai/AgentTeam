@@ -5,6 +5,8 @@ import { tr } from "./i18n.js";
 import { attachCollaborationPixels, collaborationRoomStyle, collaborationPersonName, paintCollaborationPortrait } from "./collaboration-pixels.js";
 import { mountCollaborationChat, sessionActivity } from "./collaboration-chat.js";
 import { mountOffice } from "./collaboration-office.js";
+import { scopeMachines, mountDeviceTags } from "./collaboration-tags.js";
+import { deskButton, mountBossDesk } from "./collaboration-desk.js";
 import { mountExchange } from "./collaboration-exchange.js";
 import { drawWorkflowEdges, gateKinds, gateOutcomes, gateStates, layoutWorkflow } from "./collaboration-workflow.js";
 
@@ -269,22 +271,29 @@ export function mountCollaboration({
 }) {
   root.classList.add("collaboration-view");
   root.innerHTML = `
-    <header class="collaboration-head">
-      <div><h1>Agent ${tr("collaboration.6e350af634")}</h1><p class="fine">${tr("collaboration.24fe9b39ff")}</p></div>
-      <div class="collaboration-actions">
-        <button class="secondary" type="button" data-exchange>${tr("exchange.title")}<span></span></button>
-        <button class="secondary" type="button" data-action="role-settings">${tr("collaboration.df3d58c7d8")}</button>
-        <button class="primary" type="button" data-action="create">＋ ${tr("collaboration.fd541e9938")}</button>
-      </div>
-    </header>
     <header class="exchange-visit-head" hidden><span>${tr("exchange.visiting")}</span>
       <button type="button" class="secondary" data-leave>↩ ${tr("exchange.leave")}</button></header>
-    <div class="collaboration-toolbar">
-      <div class="collaboration-run-picker">
-        <label>${tr("collaboration-pixels.19bf536853")}<select data-run-list aria-label="${tr("collaboration.66c0decb39")}"></select></label>
-        <button class="text-button collaboration-delete" type="button" data-action="delete">${tr("collaboration.03c642d793")}</button>
+    <div class="collaboration-nav">
+      <header class="collaboration-head">
+        <div><h1>Agent ${tr("collaboration.6e350af634")}</h1><p class="fine">${tr("collaboration.24fe9b39ff")}</p></div>
+        <div class="collaboration-actions">
+          ${deskButton}
+          <button class="secondary" type="button" data-exchange title="${tr("exchange.title")}"><b class="nav-full">${tr("exchange.title")}</b><b class="nav-short">${tr("desk.exchange")}</b><span></span></button>
+          <button class="secondary" type="button" data-action="role-settings">${tr("collaboration.df3d58c7d8")}</button>
+          <button class="primary" type="button" data-action="create" title="${tr("collaboration.fd541e9938")}">＋ <b class="nav-full">${tr("collaboration.fd541e9938")}</b><b class="nav-short">${tr("desk.new")}</b></button>
+        </div>
+      </header>
+      <div class="collaboration-toolbar" id="collaboration-tools">
+        <div class="collaboration-run-picker">
+          <label><span>${tr("collaboration-pixels.19bf536853")}</span><select data-run-list aria-label="${tr("collaboration.66c0decb39")}"></select></label>
+          <button class="text-button collaboration-delete" type="button" data-action="delete" title="${tr("collaboration.03c642d793")}">
+            <svg class="toolbar-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg><span>${tr("collaboration.03c642d793")}</span>
+          </button>
+        </div>
+        <button class="text-button" type="button" data-action="refresh" title="${tr("app.802a407c77")}">
+          <svg class="toolbar-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6M20 10a8 8 0 1 0 0 5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg><span>${tr("app.802a407c77")}</span>
+        </button>
       </div>
-      <button class="text-button" type="button" data-action="refresh">${tr("app.802a407c77")}</button>
     </div>
     <div data-feedback class="collaboration-feedback" role="status"></div>
     <div data-sign-inbox></div>
@@ -430,8 +439,27 @@ export function mountCollaboration({
   const office = mountOffice({
     root: root.querySelector("[data-office-room]"), api, readChatThread, renderChatApprovals, openThread,
     deviceFor, deviceReady, statuses, renderDeliverable, escapeHTML, refresh, toast,
+    getProjects, scopeDevices:()=>scopeMachines(pooled(),pool,runs,d=>current()?.access_mode !== fullAccess || !lacksFullAccess(d)),
+    deviceTags:id=>pool.find(entry=>entry.device_id===id)?.tags || [],
     update: (run) => updateRun(run, { select: false }),
   });
+
+  const desk = mountBossDesk({
+    root, statuses, escapeHTML,
+    onSelect(item) {
+      if (!visible || visiting || !runs.some(r => r.id === item.room && r.office && !r.loan)) return;
+      selectRun(item.room);
+      office.openDeskItem(item);
+    },
+  });
+
+  function selectRun(id) {
+    activeRun = id;
+    activeTask = "";
+    activeGate = "";
+    render();
+    scheduleRefresh();
+  }
 
   function setupHint() {
     if (!devices().length) return tr("collaboration.aba590629d");
@@ -520,6 +548,8 @@ export function mountCollaboration({
     runList.disabled = !runs.length;
     const run = visiting || current();
     root.classList.toggle("has-office", !!run?.office);
+    if (visible && !visiting) desk.update(runs, activeRun);
+    else desk.clear();
     renderDeliverables(run?.office ? null : run);
     deleteButton.disabled = !run;
     if (run?.office) {
@@ -1800,9 +1830,10 @@ export function mountCollaboration({
       </div>`;
     }).join("");
     editor("pool", tr("collaboration.28d4296d39"), `
-      <p class="fine">${tr("collaboration.d0aa22c3d9")}</p>
+      <p class="fine">${tr("collaboration.d0aa22c3d9")} ${tr("tags.info")}</p>
       ${rows || `<p class="fine collaboration-next-step">${setupHint()}</p>`}`, choices.length ? tr("collaboration.ccd91d5b3d") : "",
       openDevices ? ("<button type=\"button\" class=\"text-button\" data-action=\"devices\">"+tr("collaboration.3a9ccdb86d")+"</button>") : "");
+    mountDeviceTags(dialog.querySelector("form"),pool);
   }
 
   function catalogRoleName(t) {
@@ -1993,21 +2024,27 @@ export function mountCollaboration({
 
   function showTeams(settings) {
     availableTeams = settings.teams || [];
-    editor("fixed-teams", tr("collaboration.8845ebefcc"), `${catalogBar("team")}<label class="template-owner-filter"><input type="checkbox" name="myTeams" ${onlyMyTeams ? "checked" : ""}>${tr("collaboration.5014345a8d")}</label>
-      <label>${tr("team.manageTemplate")}<select name="team"></select></label><p class="fine" data-team-filter-note hidden></p>
-      <div data-team-detail>
-        <div class="catalog-team-actions">
-          <div data-team-preferences></div>
-          <button class="primary" type="button" data-start-team>${tr("browse.launch")}</button>
+    editor("fixed-teams", tr("collaboration.8845ebefcc"), `
+      <div class="team-catalog">
+        <div class="team-filters">
+          <p class="fine" data-team-hint>${tr("team.reuseHint")}</p>
+          ${catalogBar("team")}<label class="template-owner-filter"><input type="checkbox" name="myTeams" ${onlyMyTeams ? "checked" : ""}>${tr("collaboration.5014345a8d")}</label>
+          <label>${tr("team.manageTemplate")}<select name="team"></select></label><p class="fine" data-team-filter-note hidden></p>
         </div>
-        <div data-team-steps></div>
-        <details class="catalog-members">
+        <div data-team-detail>
+          <div class="catalog-team-actions">
+            <div data-team-preferences></div>
+            <button class="primary" type="button" data-start-team>${tr("browse.launch")}</button>
+          </div>
+          <div data-team-steps></div>
+        </div>
+        <details class="catalog-members" ${matchMedia("(min-width: 960px)").matches ? "open" : ""}>
           <summary>${tr("browse.members")}</summary>
           <div class="team-preview" data-team-preview></div><div class="fine" data-team-flow-preview></div>
         </details>
+        <div class="team-settings-actions"><button type="button" class="secondary" data-action="new-team">${tr("collaboration.60f98341da")}</button><button type="button" class="secondary" data-edit-team>${tr("collaboration.a8cc2c5d31")}</button><button type="button" class="secondary" data-export-team>${tr("collaboration.76420433f2")} JSON</button><button type="button" class="secondary" data-share-team>${tr("community.share")}</button></div>
         <section data-flow-preview></section>
       </div>
-      <div class="team-settings-actions"><button type="button" class="secondary" data-action="new-team">${tr("collaboration.60f98341da")}</button><button type="button" class="secondary" data-edit-team>${tr("collaboration.a8cc2c5d31")}</button><button type="button" class="secondary" data-export-team>${tr("collaboration.76420433f2")} JSON</button><button type="button" class="secondary" data-share-team>${tr("community.share")}</button></div>
       ${trialPicker()}
       ${jsonTools("team")}`);
     const form = dialog.querySelector("form");
@@ -2015,6 +2052,8 @@ export function mountCollaboration({
     const preview = () => {
       const team = settings.teams.find(t => t.id === form.elements.team.value);
       form.querySelector("[data-team-detail]").hidden = !team;
+      form.querySelector(".catalog-members").hidden = !team;
+      form.querySelector("[data-flow-preview]").hidden = !team;
       form.querySelector("[data-team-preferences]").innerHTML = team ? preferenceActions(team) : "";
       const steps = form.querySelector("[data-team-steps]");
       steps.replaceChildren();
@@ -2048,7 +2087,7 @@ export function mountCollaboration({
       picker.disabled = !teams.length;
       const note = form.querySelector("[data-team-filter-note]");
       note.hidden = !!teams.length;
-      note.textContent = tr("team.empty");
+      note.textContent = tr("team.noTemplates");
       const trial = form.querySelector("[data-trial]");
       if (trial) trial.disabled = !teams.length;
       preview();
@@ -2772,7 +2811,7 @@ export function mountCollaboration({
       </div><p class="fine" data-public-hint></p></section>
       <fieldset data-workflow-only class="workflow-create">
       <label>${tr("collaboration.954dac7b50")}<textarea name="goal" required rows="4" maxlength="4000">${escapeHTML(saved?.goal)}</textarea></label>
-      <label>${tr("collaboration.8845ebefcc")}<select name="team_id">${option("", tr("collaboration.491c7d1cc6"), "")}</select></label>
+      <label>${tr("team.eliteTeam")}<select name="team_id">${option("", tr("collaboration.491c7d1cc6"), "")}</select></label>
       <details class="catalog-find"><summary>${tr("browse.findTemplate")}</summary>${catalogBar("team")}
         <div class="catalog-choices" data-team-results></div>
       </details>
@@ -3387,10 +3426,13 @@ export function mountCollaboration({
     if (kind === "pool") {
       const selected = [...form.querySelectorAll("[data-pool-enabled]:checked")];
       if (selected.length > maxDevices) return editorError(`${tr("collaboration.8f3a89b5fb")} ${maxDevices} ${tr("collaboration.008edee923")}`);
-      const selectedPool = selected.map((input) => {
+      const selectedPool = [];
+      for (const input of selected) {
         const row = input.closest("[data-pool-device]");
-        return { device_id: row.dataset.poolDevice, capacity: Number(row.querySelector("[data-capacity]").value) };
-      });
+        const labels = row.readTags();
+        if (!labels) return editorError(tr("error.tags.invalid"));
+        selectedPool.push({ device_id: row.dataset.poolDevice, capacity: Number(row.querySelector("[data-capacity]").value), ...labels });
+      }
       await actionWithButton(button, tr("app.ff509c9ba0"), async (isCurrent) => {
         const result = await api(poolURL, { method: "PUT", body: { devices: selectedPool } });
         await refreshInFlight;
@@ -3500,11 +3542,7 @@ export function mountCollaboration({
     if (input.name === "access_mode" && input.form?.dataset.form === "create") input.form.dataset.permissionEdited = "true";
     if (draft && input.closest('[data-form="plan"]')) draft.dirty = true;
     if (input === runList) {
-      activeRun = runList.value;
-      activeTask = "";
-      activeGate = "";
-      render();
-      scheduleRefresh();
+      selectRun(runList.value);
       return;
     }
     if (input.matches("[data-role-model-mode]")) {
@@ -3903,6 +3941,7 @@ export function mountCollaboration({
     leaveVisit(false);
     exchange.watch(false);
     exchange.hide();
+    desk.clear();
     office.hide();
     observeTransfers = false;
     root.hidden = true;

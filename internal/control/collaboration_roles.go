@@ -458,7 +458,7 @@ func (s *Server) assignRoleTemplate(w http.ResponseWriter, r *http.Request, sess
 		return
 	}
 	if run.Office != nil || run.FixedTeam != nil {
-		fail(w, 409, "此协作的角色模板已由固定小队确定")
+		fail(w, 409, "此协作的角色模板已由精英团队确定")
 		return
 	}
 	role := "coordinator"

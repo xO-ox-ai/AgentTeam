@@ -1374,3 +1374,43 @@
   .catalog-team-actions > [data-start-team] { width: 100%; }
   .catalog-bar [data-scope] { max-width: 100%; font-size: 14px; }
 }
+
+/* Compare a team with its steps without losing the search controls. */
+@media (min-width: 960px) {
+  .collaboration-dialog:has([data-form="fixed-teams"]) { width: min(1260px, calc(100vw - 64px)); }
+  .team-catalog {
+    display: grid;
+    grid-template-columns: minmax(300px, .53fr) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto;
+    gap: 0 clamp(20px, 2vw, 32px);
+    margin-block: 18px;
+  }
+  .team-catalog > * { min-width: 0; }
+  .team-filters .catalog-bar { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .team-filters [data-query] { grid-column: 1 / -1; }
+  .team-filters [data-team-hint] { font-size: 14px; line-height: 1.7; margin: 0 0 18px; }
+  .team-filters label { font-size: 13px; }
+  .team-catalog > .team-settings-actions { grid-area: 3 / 1; align-self: start; margin-top: 12px; }
+  .team-catalog > .catalog-members { grid-area: 2 / 1; margin-top: 18px; }
+  .team-catalog > [data-flow-preview] { grid-column: 1 / -1; }
+  .team-catalog .team-preview { max-height: 330px; overflow-y: auto; margin-top: 8px; }
+  .team-catalog .team-preview article { padding: 8px 10px; }
+  .team-catalog > [data-team-detail] {
+    grid-area: 1 / 2 / 4 / 3;
+    padding-left: clamp(20px, 2vw, 32px);
+    border-left: 1px solid #344038;
+  }
+  .team-catalog .catalog-team-actions { margin-top: 0; }
+  .team-catalog .catalog-steps { padding-inline: 18px; }
+  .team-catalog .catalog-steps li p { font-size: 15px; line-height: 1.65; }
+  .team-catalog .catalog-steps li { padding-block-end: 16px; }
+}
+@media (max-width: 760px) {
+  .collaboration-dialog:has([data-form="edit-team"], [data-form="fixed-teams"]) { width: calc(100vw - 16px); max-width: calc(100vw - 16px); }
+  .collaboration-dialog:is(.office-modal, :has(.team-catalog, .team-builder)) {
+    max-height: calc(var(--app-height, 100dvh) - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  .collaboration-dialog :is(.team-catalog, .team-builder) :is(input, select, textarea) { font-size: 16px; }
+  .team-catalog .template-owner-filter { min-height: 40px; margin-block: 4px; }
+  .team-catalog .catalog-team-actions > [data-start-team] { width: 100%; }
+}

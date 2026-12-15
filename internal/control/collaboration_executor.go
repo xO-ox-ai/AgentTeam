@@ -40,8 +40,9 @@ func (s *Server) executeCollaborationTurn(ctx context.Context, turn collaboratio
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
+	files, images := turn.codexInputs()
 	request, _, err := s.submitThreadMessage(ctx, turn.Group, turn.DeviceID, threadID, threadMessageInput{
-		Input: turn.Input, Files: turn.Files, RequestID: turn.RequestID, ModelSelection: turn.ModelSelection.codex(),
+		Input: turn.Input, Files: files, Images: images, RequestID: turn.RequestID, ModelSelection: turn.ModelSelection.codex(),
 	}, time.Now().UTC(), threadMessagePolicy{collaboration: true, readOnly: turn.ReadOnly, fullAccess: turn.FullAccess, officeTitle: turn.OfficeTitle})
 	if err != nil {
 		// If the thread vanished after submission, there can still be a durable

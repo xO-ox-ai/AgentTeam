@@ -11,7 +11,7 @@ func TestCreateWithBuiltinTeamOverride(t *testing.T) {
 		ID string `json:"device_id"`
 	}
 	user.call("POST", "/api/devices", map[string]string{"name": "PC"}, 201, &device)
-	user.call("PUT", "/api/collaboration/pool", map[string]any{"devices": []collaborationPoolDevice{{device.ID, 2}}}, 200, nil)
+	user.call("PUT", "/api/collaboration/pool", map[string]any{"devices": []collaborationPoolDevice{{DeviceID: device.ID, Capacity: 2}}}, 200, nil)
 	user.call("PUT", teams, map[string]string{"id": "builtin-feature"}, 200, nil)
 	user.call("PATCH", teams+"/builtin-feature", map[string]any{"revision": 1}, 403, nil)
 

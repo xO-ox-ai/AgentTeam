@@ -346,7 +346,7 @@ func (s *Server) reconcileCollaboration(w http.ResponseWriter, r *http.Request, 
 		}
 	}
 	if run.CoordinatorRequestID != "" {
-		status, result := s.readCollaborationAttempt(ctx, session.Group, run.DeviceID, run.ThreadID, run.CoordinatorRequestID)
+		status, result := s.readCollaborationAttempt(ctx, session.Group, run.coordinatorScope().DeviceID, run.ThreadID, run.CoordinatorRequestID)
 		if status == "unknown" {
 			unresolved = true
 		} else {

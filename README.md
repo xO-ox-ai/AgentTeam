@@ -4,37 +4,37 @@
 
 AgentTeam lets you direct AI teammates from a browser while they work on your own computers. Assign work in a group chat or review a plan before the team starts. Host the service on your server. Each connected PC uses its own Codex installation and model provider.
 
-### New in 0.2.11 · Boss Mode
+### New in 0.2.12 · Boss desk and work scopes
 
-Open **Agent team → New collaboration**. Office mode is now **Boss Mode**. Existing offices and chat histories carry over. Choose **Predefined workflow mode** when you want to review a plan, set dependencies or add human checkpoints.
+Open **Agent team → New collaboration → Boss Mode** to give assignments in a group chat. Use the **Boss desk** at the top to review approvals, hiring proposals and deliveries across your offices. On a phone, tap the pixel filing cabinet. Saved team templates now appear under **Elite Teams**. Your existing templates, role versions and history carry over.
 
-**Try your first assignment.** Choose a computer and project, then send a message in the new office. You can start before hiring anyone.
+![The Boss desk, acceptance checklist and briefing on a phone](docs/screenshots/boss-desk.png)
 
-> Draft our weekly report from the project notes, then check the figures against the release log.
+**Try a weekly report.** In **Settings → Configure device pool**, label your computers with **Build**, **Windows** or a custom studio name. Open **Work scope** above the composer to confirm the computer and project. Keep large projects on the machine. Use **Attach** for logs or screenshots, up to four files and 8 MiB per message.
 
-1. **Read the proposal.** If you mention no one, the Executive Assistant consults existing fixed teams. For example, it might use *Research and fact-checking* to propose a Writer and a Fact checker.
-2. **Decide whom to hire.** Select a candidate to review their instructions and version before confirming. Hire either, both or neither. **Continue with current staff** puts the original task back in the composer for you to review and send. Hiring alone never resends a task.
-3. **Expand Work plan.** See which team informed the plan, what each person owns, how many assignments are complete and who is waiting for whom. Employees can ask each other questions and resume their sessions. Those questions do not count as extra assignments.
+> Draft this week’s report from our project notes. Verify the number of releases and fixes against the release log.
 
-![The Executive Assistant proposes a Writer and a Fact checker for the weekly report](docs/screenshots/hiring.png)
+1. **Delegate the plan.** Without a mention, the Executive Assistant consults your Elite Teams. It can propose missing roles for your approval. Hire another employee in the same role on a different machine to start a separate session.
+2. **Confirm where work runs.** A selected scope keeps `@all`, delegation and peer questions on the specified device and project. An incompatible mention prompts you to reassign or hire. A computer name in plain text alone cannot pin the work.
+3. **Review the delivery.** Add requirements under **Checks** before sending. Open **Needs you** to accept the work or send unchecked items back to the author. Search **Deliveries** for results and use **Briefing** to see active and queued work.
 
-Type `@` to address someone directly. `@all` includes contractors and excludes the assistant. Select an avatar to inspect a conversation, forward results, request changes, or preview and download images and videos. Set a countdown for up to three days or turn it off while work continues. **Stop all** interrupts work in this office and cancels queued messages.
+![The Executive Assistant requests a Writer and a Fact checker in the selected scope](docs/screenshots/hiring.png)
 
-Both modes support **Contract exchange**. New rooms list their name, headcount and activity by default. **Allow visitors** is off by default. Enabling it lets other room owners view history, progress, results and archived media. Existing workflows stay private until opened by their owner.
+Choose **Predefined workflow mode** when you want to review a plan, set dependencies or add human checkpoints. Both modes support **Contract exchange** and read-only visits. New rooms list their name, headcount and activity by default. Visits are off by default. With no scope selected, `@all` includes contractors, so check the recipients. Set a countdown for up to three days, turn it off or use **Stop all** to interrupt work and cancel queued messages.
 
-[Illustrated Boss Mode and contract guide](docs/office-mode.md) · [Download the offline image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.11)
+[Illustrated Boss Mode and contract guide](docs/office-mode.md) · [Download the offline image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.12)
 
 ### Build a team you can use again
 
 ![A playtest brief moving between the coordinator, writer and reviewer in the pixel workspace](docs/screenshots/pixel-office.png)
 
-Suppose every release needs a writer, a QA reviewer and someone to approve the player announcement. Choose the roles, edit their instructions and connect the steps so review starts after the draft. Save that lineup and workflow as a fixed team. Next release, pick it again and give it a new goal. You can allow the coordinator to add a specialist when the plan needs one.
+Suppose every release needs a writer, a QA reviewer and someone to approve the player announcement. Choose the roles, edit their instructions and connect the steps so review starts after the draft. Save that lineup and workflow as an Elite Team. Next release, pick it again and give it a new goal. You can allow the coordinator to add a specialist when the plan needs one.
 
 Roles and teams have portable JSON formats. Give your reviewer a new prompt version, change the team’s workflow in the editor or import an updated definition. Each run keeps its assigned profiles and workflow snapshot. You can evolve the next team while retaining a record of how earlier work was assigned.
 
 **Share a role that worked.** In the role directory, choose a role version and export its JSON. Try importing it back, then add the file under `community/roles/` in your fork and open a pull request. Describe a task where the role helped and what output to expect. You can start with the [release-notes reviewer](community/roles/release-notes-reviewer.json).
 
-Use **Fixed teams** to preview, create or edit a team template. In **Predefined workflow mode**, choose a team under the work goal. In **Boss Mode**, the assistant uses templates for guidance and delegates only to internal staff present for that message.
+Use **Elite Teams** to preview, create or edit a team template. In **Predefined workflow mode**, choose a team under the work goal. In **Boss Mode**, the assistant uses templates for guidance and delegates only to internal staff present for that message.
 
 ### Find roles and review workflows
 
@@ -53,7 +53,7 @@ The phone layout shows a numbered workflow with dependencies, acceptance checks 
 
 ### Import or share a community template
 
-Open the role directory or fixed teams and select **Browse community templates**. Preview the instructions or workflow from GitHub, import it, then save your local copy. The preview and your saved copy show the contributor’s GitHub username, such as `@octocat`. Browsing needs no GitHub account. The browser needs access to api.github.com, or you can import a downloaded JSON file offline.
+Open the role directory or Elite Teams and select **Browse community templates**. Preview the instructions or workflow from GitHub, import it, then save your local copy. The preview and your saved copy show the contributor’s GitHub username, such as `@octocat`. Browsing needs no GitHub account. The browser needs access to api.github.com, or you can import a downloaded JSON file offline.
 
 Try [meeting handoff](community/teams/meeting-handoff.json) to check owners and deadlines before drafting follow-ups. The [proposal review](community/teams/proposal-review.json) runs two independent reviews and reconciles their findings into a decision memo. Search community filenames, inspect the member prompts and expand the original JSON before importing. Sharing omits device-specific model selections. Review names, prompts and step descriptions for private information before posting.
 
@@ -64,7 +64,7 @@ Open a role version you authored, or select a team you created, then choose **Sh
 ### Give the team a job
 
 - **Continue a conversation.** Choose a computer and a project, reopen a thread, send attachments and download files produced during the session.
-- **Bring in the right people.** Start with a fixed team for game localization, a release, hiring or month-end close. The 28 included teams have named roles and their own task order. You can also let the coordinator choose a team.
+- **Bring in the right people.** Start with an Elite Team for game localization, a release, hiring or month-end close. The 28 included teams have named roles and their own task order. You can also let the coordinator choose a team.
 - **Watch the work.** Review the draft, follow dependencies and open a character’s conversation in the pixel office. When the work is done, open the summary and download its deliverables.
 - **Make it yours.** Browse 55 built-in roles, save your own versions and share team templates. Each account has its own devices, sessions and approvals. The interface switches between English and Simplified Chinese.
 
@@ -72,10 +72,10 @@ Open a role version you authored, or select a team you created, then choose **Sh
 
 ### Try it on one computer
 
-For a fresh install on Linux AMD64, check the [Docker Hub tags](https://hub.docker.com/r/xooooxx/agentteam/tags) for `0.2.11`. If the tag is unavailable, use the offline image below. For an upgrade, back up your data and reuse the existing volume and settings.
+For a fresh install on Linux AMD64, check the [Docker Hub tags](https://hub.docker.com/r/xooooxx/agentteam/tags) for `0.2.12`. If the tag is unavailable, use the offline image below. For an upgrade, back up your data and reuse the existing volume and settings.
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.11
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.12
 ```
 
 **Docker Compose** builds the image from this repository and stores your workspace in a named volume.
@@ -88,12 +88,12 @@ docker compose up -d --build
 
 Open `http://127.0.0.1:8080`, enter a username and a password of at least 12 characters, then choose **Create account**.
 
-**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.11)
+**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.12)
 
 ```sh
-sha256sum -c agentteam-0.2.11-linux-amd64.tar.sha256
-docker load -i agentteam-0.2.11-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.11
+sha256sum -c agentteam-0.2.12-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.12-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.12
 ```
 
 **From source** with Go 1.26 or later, run `go run ./cmd/agentteam`. To build a standalone executable, run `go build -trimpath -o agentteam ./cmd/agentteam`. Web assets ship inside the executable.
@@ -150,7 +150,7 @@ Official Codex requires HTTPS for a direct connection to another computer. HTTP 
 1. **Start the container.** Put your settings in the Compose project's `.env` and run `docker compose up -d --build`. For Docker Run, the LAN IP equivalent is:
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.11
+docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.12
 ```
 
 2. **Open the workspace.** With an existing trusted domain, open it directly. With built-in HTTPS, run the following on the Docker host and paste its output into PowerShell on the computer that opens the web UI. Use `macos` or `linux` for those systems. This trusts the deployment’s CA on the browser computer. Then open `https://192.168.1.10:8443`. With Compose use `docker compose exec -T agentteam agentteam-entrypoint browser-trust windows`. If a managed browser has a separate trust store, import the public root exported with `docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt`.

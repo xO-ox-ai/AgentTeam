@@ -31,8 +31,10 @@ const (
 )
 
 type collaborationPoolDevice struct {
-	DeviceID string `json:"device_id"`
-	Capacity int    `json:"capacity"`
+	ManualOnly bool     `json:"manual_only,omitempty"`
+	Tags       []string `json:"tags,omitempty"`
+	DeviceID   string   `json:"device_id"`
+	Capacity   int      `json:"capacity"`
 }
 
 type collaborationTaskSpec struct {
@@ -157,6 +159,7 @@ type collaborationRun struct {
 }
 
 type collaborationTurn struct {
+	OfficeMedia                                            []string
 	OfficeTitle                                            string
 	Files                                                  []fileInput
 	Group, DeviceID, ProjectID, ThreadID, RequestID, Input string
@@ -244,6 +247,11 @@ func (s *Server) collaborationPool(w http.ResponseWriter, r *http.Request, sessi
 			fail(w, 400, "协作终端不存在或不支持协作")
 			return
 		}
+		if !normalizeWorkTags(entry.Tags) {
+			s.store.mu.Unlock()
+			fail(w, 400, workTagError)
+			return
+		}
 		if seen[entry.DeviceID] || entry.Capacity < 1 || entry.Capacity > collaborationMaxCapacity {
 			s.store.mu.Unlock()
 			fail(w, 400, "终端重复或并发数无效")
@@ -310,9 +318,10 @@ func collaborationCapacity(pool []collaborationPoolDevice, deviceID string) int 
 }
 
 func (s *Server) collaborationCoordinatorTargetLocked(run *collaborationRun, idle bool) (*Device, error) {
-	project := run.ProjectID
-	t := s.store.data.Threads[threadKey(run.DeviceID, run.ThreadID)]
-	d := s.store.data.Devices[run.DeviceID]
+	loc := run.coordinatorScope()
+	project := loc.ProjectID
+	t := s.store.data.Threads[threadKey(loc.DeviceID, run.ThreadID)]
+	d := s.store.data.Devices[loc.DeviceID]
 	if t != nil && d != nil && t.Group == run.Group && !t.External && t.ProjectID != project && t.CWD != "" {
 		// Previously a native history refresh assigned the current directory as
 		// the project of an already assigned managed coordinator.
@@ -326,7 +335,7 @@ func (s *Server) collaborationCoordinatorTargetLocked(run *collaborationRun, idl
 			project = t.ProjectID
 		}
 	}
-	target, err := s.collaborationTargetLocked(run.Group, run.DeviceID, project, run.ThreadID, idle)
+	target, err := s.collaborationTargetLocked(run.Group, loc.DeviceID, project, run.ThreadID, idle)
 	if err == nil {
 		err = validateCollaborationAccess(run.AccessMode, target)
 	}
@@ -345,17 +354,17 @@ func (s *Server) collaborationViewLocked(run *collaborationRun) collaborationRun
 	copy.Decisions = s.store.data.ProjectDecisions[decisionScope(run)]
 	copy.ReviewHistory = s.reviewHistoryLocked(run.Group, run.Tasks)
 	copy.History = collaborationHistoryView(run.History)
-	copy.Deliverables = s.collaborationDeliverablesLocked(run.Group, run.DeviceID, run.ThreadID, run.Summary,
+	copy.Deliverables = s.collaborationDeliverablesLocked(run.Group, run.coordinatorScope().DeviceID, run.ThreadID, run.Summary,
 		run.SummaryArtifactFiles, run.Tasks, run.Gates, run.UpdatedAt)
 	copy.SummaryArtifactFiles = nil
 	for i := range copy.History {
 		phase := &run.History[i]
 		copy.History[i].ReviewHistory = s.reviewHistoryLocked(run.Group, phase.Tasks)
 		thread := phase.CoordinatorThreadID
-		if thread == "" {
+		if thread == "" && run.Office == nil {
 			thread = run.ThreadID
 		}
-		copy.History[i].Deliverables = s.collaborationDeliverablesLocked(run.Group, run.DeviceID, thread, phase.Summary,
+		copy.History[i].Deliverables = s.collaborationDeliverablesLocked(run.Group, run.scopeAt(i).DeviceID, thread, phase.Summary,
 			phase.SummaryArtifactFiles, phase.Tasks, phase.Gates, phase.CompletedAt)
 	}
 	copy.Started = false
@@ -433,7 +442,7 @@ func (s *Server) collaborationViewLocked(run *collaborationRun) collaborationRun
 			task.Attempts[i].ArtifactFiles = nil
 		}
 	}
-	if (run.Status == "planning" || run.Status == "summarizing") && s.collaborationApprovalLocked(run.Group, run.DeviceID, run.ThreadID, run.CoordinatorRequestID) {
+	if (run.Status == "planning" || run.Status == "summarizing") && s.collaborationApprovalLocked(run.Group, run.coordinatorScope().DeviceID, run.ThreadID, run.CoordinatorRequestID) {
 		copy.CoordinatorStatus = "approval"
 	} else if run.Status == "running" {
 		copy.CoordinatorStatus = "waiting"
@@ -1030,7 +1039,7 @@ func (s *Server) validateCollaborationTasksLocked(run *collaborationRun, tasks [
 			addIssue("execution_mode", "任务执行方式无效", "按是否需要操作项目，选择工作区操作或直接回复。")
 		}
 		threadID := task.ThreadID
-		if threadID != "" && (!allowExisting || task.DeviceID == run.DeviceID && threadID == run.ThreadID) {
+		if threadID != "" && (!allowExisting || task.DeviceID == run.coordinatorScope().DeviceID && threadID == run.ThreadID) {
 			addIssue("thread_id", "子任务需要使用可选的独立会话", "选择与协调会话不同的空闲会话，或新建会话。")
 			threadID = ""
 		}
@@ -1104,6 +1113,10 @@ func (s *Server) saveCollaborationLocked(run *collaborationRun) error {
 			return err
 		}
 	}
+	return s.persistCollaborationLocked(run)
+}
+
+func (s *Server) persistCollaborationLocked(run *collaborationRun) error {
 	run.Revision++
 	run.UpdatedAt = time.Now().UTC()
 	previous := s.store.data.Collaborations[run.ID]
@@ -1194,11 +1207,11 @@ func collaborationOverlaps(a, b string) bool {
 func (s *Server) collaborationSlotsLocked() map[string][]collaborationSlot {
 	slots := map[string][]collaborationSlot{}
 	for _, run := range s.store.data.Collaborations {
-		if d := s.store.data.Devices[run.DeviceID]; d != nil && d.Group == run.Group && run.CoordinatorRequestID != "" {
+		if d := s.store.data.Devices[run.coordinatorScope().DeviceID]; d != nil && d.Group == run.Group && run.CoordinatorRequestID != "" {
 			switch run.Status {
 			case "planning", "summarizing", "canceling", "unknown":
 				slots[d.ID] = append(slots[d.ID], collaborationSlot{
-					project: collaborationWorkspace(d, run.ProjectID), thread: run.ThreadID, readOnly: run.AccessMode != collaborationFullAccess, unknown: run.Status == "unknown" || run.CoordinatorStatus == "unknown",
+					project: collaborationWorkspace(d, run.coordinatorScope().ProjectID), thread: run.ThreadID, readOnly: run.AccessMode != collaborationFullAccess, unknown: run.Status == "unknown" || run.CoordinatorStatus == "unknown",
 				})
 			}
 		}
@@ -1381,7 +1394,7 @@ func (s *Server) reserveCoordinatorLocked(run *collaborationRun, kind string, on
 		return nil
 	}
 	fullAccess := run.AccessMode == collaborationFullAccess
-	slot := collaborationSlot{project: collaborationWorkspace(d, run.ProjectID), thread: run.ThreadID, readOnly: !fullAccess}
+	slot := collaborationSlot{project: collaborationWorkspace(d, run.coordinatorScope().ProjectID), thread: run.ThreadID, readOnly: !fullAccess}
 	wait := collaborationSlotAvailable(slots[d.ID], slot, collaborationCapacity(s.store.data.CollaborationPools[run.Group], d.ID))
 	if wait == collaborationSlotUncertain {
 		message := "协调终端有上一次执行的状态待确认"
@@ -1432,7 +1445,7 @@ func (s *Server) reserveCoordinatorLocked(run *collaborationRun, kind string, on
 	run.CoordinatorPhase = kind
 	run.CoordinatorStatus = ""
 	job := collaborationNewJob(run, kind, "", collaborationTurn{
-		Group: run.Group, DeviceID: d.ID, ProjectID: run.ProjectID, ThreadID: run.ThreadID,
+		Group: run.Group, DeviceID: d.ID, ProjectID: run.coordinatorScope().ProjectID, ThreadID: run.ThreadID,
 		RequestID: run.CoordinatorRequestID, ModelSelection: run.ModelSelection, ReadOnly: !fullAccess, FullAccess: fullAccess, Input: input,
 	})
 	return &job
@@ -1443,6 +1456,9 @@ const collaborationAutonomy = "协作中尽量少向用户提问。先从目标�
 func collaborationNewJob(run *collaborationRun, kind, taskID string, turn collaborationTurn) collaborationJob {
 	if run.Office != nil {
 		worker := taskID != ""
+		if turn.DeviceID != run.DeviceID {
+			turn.ModelSelection = nil
+		}
 		name := run.officeProfile("coordinator").Name
 		if worker {
 			task := collaborationTaskIndex(run.Tasks)[taskID]
@@ -1531,7 +1547,9 @@ func collaborationWorkerJob(run *collaborationRun, task *collaborationTask, kind
 	job.AssistantCLI = task.AssistantCLI
 	job.Inputs = collaborationInputFiles(run, task)
 	if run.Office != nil && task.OfficeFrom == "" {
-		if file, ok := run.officeForwardFile(run.Office.Messages[len(run.History)].Forward); ok {
+		message := run.Office.Messages[len(run.History)]
+		message.addInputs(&job)
+		if file, ok := run.officeForwardFile(message.Forward); ok {
 			job.Inputs = append(job.Inputs, file)
 		}
 	}
@@ -1595,8 +1613,12 @@ func (s *Server) runCollaborationJob(job collaborationJob) {
 	}
 	s.store.mu.Lock()
 	var err error
-	if worker {
-		run := s.store.data.Collaborations[job.RunID]
+	run := s.store.data.Collaborations[job.RunID]
+	if run == nil {
+		err = errors.New(officeScopeChanged)
+	} else if problem := s.validateOfficeJobLocked(run, job); problem != "" {
+		err = errors.New(problem)
+	} else if worker {
 		if _, valid := collaborationJobTask(run, job); valid {
 			var target *Device
 			target, err = s.collaborationTargetLocked(job.Turn.Group, job.Turn.DeviceID, job.Turn.ProjectID, job.Turn.ThreadID, true)
@@ -1607,7 +1629,6 @@ func (s *Server) runCollaborationJob(job collaborationJob) {
 			err = errors.New("任务执行记录已变更")
 		}
 	} else {
-		run := s.store.data.Collaborations[job.RunID]
 		if _, valid := collaborationJobTask(run, job); valid {
 			_, err = s.collaborationCoordinatorTargetLocked(run, true)
 		} else {

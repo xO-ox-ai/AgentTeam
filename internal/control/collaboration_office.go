@@ -15,6 +15,7 @@ import (
 // Messages and their recipient snapshots are append-only. History[i] records
 // the work for Messages[i]. The first unarchived message owns the live tasks.
 type officeState struct {
+	WorkScopes    map[string]officeScope `json:"work_scopes,omitempty"`
 	Contractors   map[string]roleProfile `json:"contractors,omitempty"`
 	VisitID       string                 `json:"visit_id,omitempty"`
 	PublicID      string                 `json:"public_id,omitempty"`
@@ -35,10 +36,15 @@ type officeState struct {
 }
 
 type officeInput struct {
-	RequestID string         `json:"request_id"`
-	Text      string         `json:"text"`
-	Forward   *officeForward `json:"forward,omitempty"`
-	ShareWith []string       `json:"share_with,omitempty"`
+	ScopeTags      []string       `json:"scope_tags,omitempty"`
+	Scope          *officeScope   `json:"scope,omitempty"`
+	Focus          string         `json:"focus,omitempty"`
+	Criteria       []string       `json:"criteria,omitempty"`
+	ReworkRevision *int           `json:"rework_revision,omitempty"`
+	RequestID      string         `json:"request_id"`
+	Text           string         `json:"text"`
+	Forward        *officeForward `json:"forward,omitempty"`
+	ShareWith      []string       `json:"share_with,omitempty"`
 }
 
 // Preserve the name used at the time of a notice, even after a rename or rehire.
@@ -75,6 +81,8 @@ type officeForward struct {
 }
 
 type officeMessage struct {
+	Attachments      []officeAttachment     `json:"attachments,omitempty"`
+	Review           *officeReview          `json:"review,omitempty"`
 	TeamReference    string                 `json:"team_reference,omitempty"`
 	Suggestions      []officeHireSuggestion `json:"suggestions,omitempty"`
 	OriginalProfiles map[string]roleProfile `json:"original_profiles,omitempty"`
@@ -100,17 +108,22 @@ func (s *Server) officeLocked(w http.ResponseWriter, r *http.Request, session br
 	return &copy
 }
 
-func (s *Server) saveOfficeLocked(w http.ResponseWriter, run *collaborationRun) {
+func (s *Server) saveOfficeLocked(w http.ResponseWriter, run *collaborationRun) bool {
 	if err := s.saveCollaborationLocked(run); err != nil {
 		fail(w, 500, "无法保存协作")
-		return
+		return false
 	}
 	s.wakeCollaborationScheduler()
 	writeJSON(w, 202, s.collaborationViewLocked(run))
+	return true
 }
 
 func (s *Server) addOfficeMember(w http.ResponseWriter, r *http.Request, session browserSession) {
-	var input roleReference
+	var input struct {
+		roleReference
+		Tags  []string     `json:"tags,omitempty"`
+		Scope *officeScope `json:"scope,omitempty"`
+	}
 	if !decode(w, r, &input) {
 		return
 	}
@@ -120,20 +133,33 @@ func (s *Server) addOfficeMember(w http.ResponseWriter, r *http.Request, session
 	if run == nil {
 		return
 	}
+	if !normalizeWorkTags(input.Tags) || !s.matchesWorkTagsLocked(run.Group, input.Scope, input.Tags) {
+		fail(w, 409, workTagMismatch)
+		return
+	}
+	loc := run.defaultScope()
+	if input.Scope != nil {
+		loc = *input.Scope
+		if !s.validOfficeScopeLocked(run, loc) {
+			fail(w, 409, officeScopeUnavailable)
+			return
+		}
+	}
 	if slices.ContainsFunc(run.Office.Members[1:], func(id string) bool {
-		return run.RoleProfiles[id].roleReference == input
+		return run.memberScope(id) == loc && run.RoleProfiles[id].roleReference == input.roleReference
 	}) {
 		writeJSON(w, 200, s.collaborationViewLocked(run))
 		return
 	}
-	p, err := s.store.roleVersion(session.Group, input.ID, input)
+	p, err := s.store.roleVersion(session.Group, input.ID, input.roleReference)
 	if err != nil || p.Role == "coordinator" || len(run.Office.Members)-1 >= collaborationMaxTasks {
 		fail(w, 400, "请选择现有工作角色，每间办公室最多 12 名工作成员")
 		return
 	}
 	p = p.localizedDefault(run.Office.Language)
+	p.Name = run.scopeSeatName(p.Name, p, loc)
 	if invalidOfficeName(p.Name) || slices.ContainsFunc(run.Office.Members, func(id string) bool {
-		return run.RoleProfiles[id].ID == p.ID || strings.EqualFold(run.RoleProfiles[id].Name, p.Name)
+		return run.memberScope(id) == loc && run.RoleProfiles[id].ID == p.ID || strings.EqualFold(run.RoleProfiles[id].Name, p.Name)
 	}) {
 		fail(w, 409, "角色名称重复或包含无效字符，请选择其他角色")
 		return
@@ -144,6 +170,13 @@ func (s *Server) addOfficeMember(w http.ResponseWriter, r *http.Request, session
 		id = uuid()
 	}
 	run.RoleProfiles[id] = p
+	if loc != run.defaultScope() {
+		run.Office.WorkScopes = maps.Clone(run.Office.WorkScopes)
+		if run.Office.WorkScopes == nil {
+			run.Office.WorkScopes = map[string]officeScope{}
+		}
+		run.Office.WorkScopes[id] = loc
+	}
 	run.Office.Members = append(slices.Clone(run.Office.Members), id)
 	run.Office.EditRevision++
 	run.officeEvent("joined", id)
@@ -296,13 +329,23 @@ func invalidOfficeName(name string) bool {
 // Resolve typed names on the server as well as picker insertions. Prefer the
 // longest match for names such as "Web" and "Web 前端". Ignore email addresses.
 func (run *collaborationRun) officeMentions(text string) ([]string, bool) {
+	return run.officeMentionsInScope(text, nil)
+}
+
+func (run *collaborationRun) officeMentionsInScope(text string, scope *officeScope) ([]string, bool) {
 	var ids []string
 	all := false
 	for {
 		before, rest, found := strings.Cut(text, "@")
 		if !found {
 			if all {
-				return slices.Clone(run.Office.Members[1:]), len(run.Office.Members) > 1
+				for _, id := range ids {
+					if !run.inOfficeScope(id, scope) {
+						return ids, true
+					}
+				}
+				recipients := slices.DeleteFunc(slices.Clone(run.Office.Members[1:]), func(id string) bool { return !run.inOfficeScope(id, scope) })
+				return recipients, len(recipients) > 0
 			}
 			return ids, true
 		}
@@ -388,11 +431,30 @@ func (run *collaborationRun) officeForwardFile(ref *officeForward) (collaboratio
 }
 
 func (s *Server) sendOfficeMessage(w http.ResponseWriter, r *http.Request, session browserSession) {
-	var input officeInput
-	if !decode(w, r, &input) {
+	var post officePost
+	if !decode(w, r, &post) {
 		return
 	}
+	attachments, uploads, valid := post.decodeFiles()
+	if !valid {
+		fail(w, 400, officeFilesInvalid)
+		return
+	}
+	input := post.officeInput
 	input.Text = strings.TrimSpace(input.Text)
+	input.Focus = strings.TrimSpace(input.Focus)
+	if !normalizeWorkTags(input.ScopeTags) {
+		fail(w, 400, workTagError)
+		return
+	}
+	if input.Focus != "" && (input.Scope == nil || utf8.RuneCountInString(input.Focus) > 300 || strings.ContainsAny(input.Focus, "\r\n\x00")) {
+		fail(w, 400, officeFocusInvalid)
+		return
+	}
+	if !normalizeOfficeCriteria(input.Criteria) {
+		fail(w, 400, officeCriteriaError)
+		return
+	}
 	s.store.mu.Lock()
 	defer s.store.mu.Unlock()
 	run := s.officeLocked(w, r, session)
@@ -400,12 +462,20 @@ func (s *Server) sendOfficeMessage(w http.ResponseWriter, r *http.Request, sessi
 		return
 	}
 	o := run.Office
+	if post.AttachmentSource != "" {
+		attachments = run.priorAttachments(post.AttachmentSource, input.Scope)
+		if len(attachments) == 0 {
+			fail(w, 409, officeFilesSource)
+			return
+		}
+	}
 	for _, m := range o.Messages {
 		if m.RequestID != input.RequestID {
 			continue
 		}
 		sameFile := m.Forward == input.Forward || m.Forward != nil && input.Forward != nil && *m.Forward == *input.Forward
-		if m.Text != input.Text || !sameFile || !slices.Equal(m.ShareWith, input.ShareWith) {
+		sameRework := m.ReworkRevision == input.ReworkRevision || m.ReworkRevision != nil && input.ReworkRevision != nil && *m.ReworkRevision == *input.ReworkRevision
+		if m.Text != input.Text || !slices.Equal(m.Attachments, attachments) || m.Focus != input.Focus || !slices.Equal(m.ScopeTags, input.ScopeTags) || !sameOfficeScope(m.Scope, input.Scope) || !sameFile || !sameRework || !slices.Equal(m.Criteria, input.Criteria) || !slices.Equal(m.ShareWith, input.ShareWith) {
 			fail(w, 409, "请求 ID 已用于其他消息")
 			return
 		}
@@ -424,18 +494,43 @@ func (s *Server) sendOfficeMessage(w http.ResponseWriter, r *http.Request, sessi
 		fail(w, 409, "已达到同时运行的协作数量上限")
 		return
 	}
-	mentions, ok := run.officeMentions(input.Text)
+	if !s.matchesWorkTagsLocked(run.Group, input.Scope, input.ScopeTags) {
+		fail(w, 409, workTagMismatch)
+		return
+	}
+	if input.Scope != nil && !s.validOfficeScopeLocked(run, *input.Scope) {
+		fail(w, 409, officeScopeUnavailable)
+		return
+	}
+	mentions, ok := run.officeMentionsInScope(input.Text, input.Scope)
 	if !ok {
 		fail(w, 400, "未找到提及的成员，请从 @ 列表中选择")
 		return
 	}
+	for _, id := range mentions {
+		if !run.inOfficeScope(id, input.Scope) {
+			fail(w, 409, officeScopeMismatch)
+			return
+		}
+	}
 	var internal, external []string
 	for _, id := range o.Members[1:] {
+		if !run.inOfficeScope(id, input.Scope) {
+			continue
+		}
 		if !o.Guests[id] {
 			internal = append(internal, id)
 		} else if slices.Contains(mentions, id) {
 			external = append(external, id)
 		}
+	}
+	if len(external) > 0 && len(attachments) > 0 {
+		fail(w, 409, officeFilesPrivate)
+		return
+	}
+	if len(external) > 0 && len(input.Criteria) > 0 {
+		fail(w, 409, officeCriteriaPrivate)
+		return
 	}
 	// Only explicitly targeted guests see the current plain-text assignment.
 	// Implicit dispatch, peer consultations and room history stay local.
@@ -443,7 +538,7 @@ func (s *Server) sendOfficeMessage(w http.ResponseWriter, r *http.Request, sessi
 		fail(w, 409, "请核对外包接收人，只能向外包员工点名发送本条文字")
 		return
 	}
-	m := officeMessage{officeInput: input, SentAt: time.Now().UTC(), Members: internal, Mentions: mentions}
+	m := officeMessage{officeInput: input, Attachments: attachments, SentAt: time.Now().UTC(), Members: internal, Mentions: mentions}
 	if input.Forward != nil && input.Forward.FileID == "" {
 		source := run.officeSource(input.Forward)
 		if source == nil || source.Result == "" {
@@ -459,7 +554,14 @@ func (s *Server) sendOfficeMessage(w http.ResponseWriter, r *http.Request, sessi
 		}
 		m.FileName = file.File.Name
 	}
-	o.Messages = append(slices.Clone(o.Messages), m)
+	o.Messages = slices.Clone(o.Messages)
+	if input.ReworkRevision != nil {
+		if problem := run.returnOfficeDelivery(m); problem != "" {
+			fail(w, 409, problem)
+			return
+		}
+	}
+	o.Messages = append(o.Messages, m)
 	if !collaborationActive(run) {
 		o.SessionID, o.TimedOut = input.RequestID, false
 		if !o.TimerDisabled {
@@ -467,7 +569,14 @@ func (s *Server) sendOfficeMessage(w http.ResponseWriter, r *http.Request, sessi
 			o.Deadline = &end
 		}
 	}
-	s.saveOfficeLocked(w, run)
+	rollback, err := s.storeOfficeFiles(run, attachments, uploads)
+	if err != nil {
+		fail(w, 500, officeFilesSave)
+		return
+	}
+	if !s.saveOfficeLocked(w, run) {
+		rollback()
+	}
 }
 
 func (s *Server) officeTimer(w http.ResponseWriter, r *http.Request, session browserSession) {
@@ -573,6 +682,7 @@ func (s *Server) advanceOfficeLocked(run *collaborationRun) {
 		o.Deadline = nil
 		return
 	}
+	previousScope := run.coordinatorScope()
 	if run.Status != "idle" {
 		finished := o.Messages[len(run.History)].FinishedAt
 		run.History = append(slices.Clone(run.History), collaborationPhase{
@@ -582,6 +692,9 @@ func (s *Server) advanceOfficeLocked(run *collaborationRun) {
 		for len(run.History) < next {
 			run.History = append(run.History, collaborationPhase{Status: "canceled", CompletedAt: finished})
 		}
+	}
+	if previousScope != run.scopeAt(next) || len(run.History) == 0 && run.scopeAt(next) != run.defaultScope() {
+		run.selectOfficeThread()
 	}
 	s.clearSettledCoordinatorLocked(run)
 	run.Goal, run.Status = o.Messages[next].Text, "planning"
