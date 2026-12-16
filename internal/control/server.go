@@ -76,6 +76,7 @@ type event struct {
 	Params   json.RawMessage `json:"params,omitempty"`
 }
 type Server struct {
+	filing            sync.Map
 	passwordWorkers   chan struct{}
 	lifetime          context.Context
 	cancel            context.CancelFunc
@@ -206,6 +207,8 @@ func New(cfg Config) (*Server, error) {
 	mux.HandleFunc("PUT /api/collaborations/{id}/office/members/{member}", s.authorized(s.editOfficeMember))
 	mux.HandleFunc("DELETE /api/collaborations/{id}/office/members/{member}", s.authorized(s.dismissOfficeMember))
 	mux.HandleFunc("POST /api/collaborations/{id}/office/messages", s.authorized(s.sendOfficeMessage))
+	mux.HandleFunc("PUT /api/collaborations/{id}/office/board/{card}", s.authorized(s.saveOfficeCard))
+	mux.HandleFunc("POST /api/collaborations/{id}/office/library", s.authorized(s.officeLibrary))
 	mux.HandleFunc("PUT /api/collaborations/{id}/office/timer", s.authorized(s.officeTimer))
 	mux.HandleFunc("PUT /api/collaborations/{id}/office/review", s.authorized(s.reviewOfficeDelivery))
 	mux.HandleFunc("GET /api/office-exchange", s.authorized(s.officeExchange))
@@ -270,7 +273,7 @@ func New(cfg Config) (*Server, error) {
 	mux.HandleFunc("POST /cloud/environment/{device}/validate", s.validate)
 	mux.HandleFunc("GET /relay/{device}", s.executorSocket)
 	if cfg.Web != nil {
-		for _, route := range []string{"/{$}", "/index.html", "/en/messages.json", "/zh-CN/messages.json", "/browser.js", "/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/collaboration.js", "/collaboration-office.js", "/collaboration-review.js", "/collaboration-desk.js", "/collaboration-scope.js", "/collaboration-tags.js", "/collaboration-uploads.js", "/collaboration-exchange.js", "/collaboration-office.css", "/collaboration-desk.css", "/collaboration-exchange.css", "/collaboration-chat.js", "/collaboration-json.js", "/collaboration-catalog.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/windows-bind.json", "/en/windows-bind.json", "/zh-CN/windows-bind.json", "/style.css", "/brand/{asset}"} {
+		for _, route := range []string{"/{$}", "/index.html", "/en/messages.json", "/zh-CN/messages.json", "/browser.js", "/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/collaboration.js", "/collaboration-office.js", "/collaboration-review.js", "/collaboration-desk.js", "/collaboration-operations.js", "/collaboration-board.js", "/collaboration-scope.js", "/collaboration-tags.js", "/collaboration-uploads.js", "/collaboration-exchange.js", "/collaboration-office.css", "/collaboration-desk.css", "/collaboration-exchange.css", "/collaboration-chat.js", "/collaboration-json.js", "/collaboration-catalog.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/windows-bind.json", "/en/windows-bind.json", "/zh-CN/windows-bind.json", "/style.css", "/brand/{asset}"} {
 			mux.Handle("GET "+route, cfg.Web)
 		}
 	}

@@ -56,7 +56,7 @@ func (run *collaborationRun) selectOfficeThread() {
 	loc := run.coordinatorScope()
 	run.ThreadID = ""
 	for i := len(run.History) - 1; i >= 0; i-- {
-		if run.scopeAt(i) == loc && run.History[i].CoordinatorThreadID != "" {
+		if run.scopeAt(i) == loc && run.History[i].CoordinatorThreadID != "" && run.sameOfficeMemory(i, len(run.History)) {
 			run.ThreadID = run.History[i].CoordinatorThreadID
 			return
 		}

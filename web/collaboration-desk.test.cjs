@@ -99,3 +99,108 @@ test("uploads allow files and images within one shared total",()=>{
   assert.match(html,/loading="lazy"/);
   assert.match(html,/artifacts\/image\?download=1/);
 });
+
+const {tallyMeeting,meetingLabel,handoverOptions}=moduleExports("operations",["tallyMeeting","meetingLabel","handoverOptions"],location);
+const {boardRows,boardMarkup,mergeBusy,officeReport}=moduleExports("board",["boardRows","boardMarkup","mergeBusy","officeReport"],review);
+
+test("only one valid second-round vote per invitee counts",()=>{
+  const message={meeting:{kind:"vote",participants:["a","b","c"]}};
+  const response={office_response:true,status:"completed",profile_id:"a",office_choice:"yes"};
+  const tasks=[
+    {...response,office_response:false,office_choice:"no"},
+    response,{...response,office_choice:"no"},{...response,profile_id:"non-member"},
+    {...response,profile_id:"b",office_choice:"abstain"},
+    {...response,profile_id:"c",status:"failed"},
+    {...response,profile_id:"c",office_choice:"constructor"},
+  ];
+  assert.deepEqual({...tallyMeeting(message,{tasks})},{yes:1,no:0,abstain:1,unrecorded:1});
+  assert.equal(tallyMeeting({meeting:{kind:"discuss"}},{tasks}),null);
+  assert(!meetingLabel(message,{...response,office_choice:'"><script>'}).includes("<script>"));
+  assert.equal(review.deliveryFor(message,{status:"completed",tasks:[{result:"Proposal",status:"completed"}]}),null);
+});
+
+test("the board excludes other offices, locks a queued poll and drops stale volunteers",()=>{
+  const members=["coordinator","a","b"];
+  const poll={request_id:"poll",meeting:{kind:"claim"},assignment:{card:"p",revision:1}};
+  const cards=[{id:"p",revision:1,text:"Check release"}, {id:"q",owner:"departed",text:"Review log"}];
+  const room={id:"own",office:{members,cards,messages:[{request_id:"work",text:"In progress"},poll]},status:"running"};
+  const rows=()=>boardRows([room,{...room,visiting:true},{...room,loan:{}},{id:"flow"}]);
+  assert.equal(rows().length,3);
+  assert.equal(rows().find(r=>r.cardID==="q").lane,"stuck");
+  assert.equal(rows().find(r=>r.cardID==="p").collecting,true);
+  room.history=[{status:"completed",tasks:[]}];
+  room.tasks=[{profile_id:"a",office_choice:"volunteer",status:"completed"},
+    {profile_id:"gone",office_choice:"volunteer",status:"completed"}];
+  room.status="unknown";
+  assert.equal(rows().find(r=>r.cardID==="p").collecting,true);
+  room.status="completed";
+  const ready=rows().find(r=>r.cardID==="p");
+  assert.equal(ready.lane,"todo");
+  assert.equal(ready.volunteers.length,1);
+  cards[0].revision++;
+  assert.equal(rows().find(r=>r.cardID==="p").volunteers.length,0);
+  const html=boardMarkup([{title:"Release",lane:"review",text:"Draft",who:"Writer"}],String,new Map(),"",20,false);
+  assert.match(html,/data-stage="review" class="selected"/);
+});
+
+test("a settled job can be handed off once even after dismissal, never while uncertain",()=>{
+  const m={request_id:"x",text:"Audit"};
+  const task={profile_id:"departed",id:"job",status:"failed"};
+  const room={office:{members:["coordinator","a"],messages:[m]},status:"unknown",tasks:[task]};
+  assert.equal(handoverOptions(room,"departed").length,0);
+  room.status="failed";
+  assert.equal(handoverOptions(room,"departed").length,1);
+  assert.equal(boardRows([room])[0].transfer.length,1);
+  room.history=[{status:"failed",tasks:[task]}];
+  room.tasks=[];
+  room.status="running";
+  room.office.messages.push({request_id:"y",assignment:{from:"departed",to:"a",source:"x"}});
+  assert.equal(handoverOptions(room,"departed").length,0);
+  assert.equal(boardRows([room]).find(r=>r.request==="x").lane,"done");
+  room.office.messages[1].canceled=true;
+  assert.equal(handoverOptions(room,"departed").length,1);
+});
+
+test("the report measures overlapping PC activity once and distinguishes missing tokens from zero",()=>{
+  assert.equal(mergeBusy([[10,25],[2,12],[4,5],[31,32]]),24);
+  const at=n=>new Date(Date.UTC(2026,5,10,0,0,n)).toISOString();
+  const meter={start:at(2),end:at(10),tokens:34,member:"a",device:"pc"};
+  const m={sent_at:at(1),finished_at:at(15),meters:[meter,{...meter,start:at(8),end:at(13),tokens:undefined},
+    {...meter,start:at(15),end:at(20),uncertain:true,tokens:undefined}],criteria:["Check"]};
+  const accepted={...m,request_id:"b",meters:[],review:{status:"accepted"},rework_revision:0};
+  const returned={...m,request_id:"a",review:{status:"returned",next_id:"b"}};
+  accepted.mentions=["a"];
+  const phase={status:"completed",tasks:[{profile_id:"a",result:"done",status:"completed"}]};
+  const room={...phase,id:"x",title:"Work",office:{messages:[returned,accepted,{...m,meters:[],meeting:{kind:"vote"}},{...m,meters:[]}]},
+    history:[phase,phase,phase]};
+  const report=officeReport([room,{...room,visiting:true},{...room,loan:{}}],1,Date.parse(at(60)));
+  assert.equal(report.dispatches,3);
+  assert.equal(report.devices[0].ms,11000);
+  assert.equal(report.delivered,3);
+  assert.equal(report.mean,14000);
+  assert.equal(report.measured,1);
+  assert.equal(report.tokens,34);
+  assert.equal(report.returned,1);
+  assert.equal(report.accepted,1);
+  assert.equal(report.waiting,1);
+  assert.equal(report.rounds,1);
+  assert.equal(report.meetings,1);
+  assert.equal(report.staff[0].back,1);
+  assert.equal(officeReport([room],1,Date.parse(at(90000))).delivered,0);
+});
+
+test("new desk and office commands have both English and Simplified Chinese labels",()=>{
+  const locales=["en","zh-CN"].map(k=>JSON.parse(fs.readFileSync(path.join(__dirname,"../internal/l10n",k+".json"),"utf8")));
+  for(const catalog of locales) {
+    const keys=Object.keys(catalog).filter(k=>/^(ops\.|error\.ops\.)/.test(k));
+    for (const k of keys) for(const target of locales) assert.ok(target[k],k);
+    for(const name of ["board","operations","desk","office"]) {
+      const src=fs.readFileSync(path.join(__dirname,"collaboration-"+name+".js"),"utf8");
+      const prefix=name==="desk"?"desk.":name==="office"?"office.":"ops.";
+      for (const [,fn,k] of src.matchAll(/\b(tr|t|ops)\("([\w.]+)"\)/g)){
+        const key=(fn==="tr"?"":fn==="ops"?"ops.":prefix)+k;
+        assert.ok(catalog[key],key);
+      }
+    }
+  }
+});

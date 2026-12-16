@@ -42,7 +42,7 @@ func TestBrowserClientModulesThroughServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
-	for _, path := range []string{"/app.js", "/clients.js", "/launcher.js"} {
+	for _, path := range []string{"/app.js", "/clients.js", "/launcher.js", "/collaboration-office.js", "/collaboration-review.js", "/collaboration-desk.js", "/collaboration-board.js", "/collaboration-operations.js"} {
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Type"), "javascript") {
@@ -199,7 +199,7 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	var collaborationPlan, visualizationReply atomic.Pointer[string]
 	var collaborationStart atomic.Int32
 	var officeStart atomic.Int32
-	var directReplySeen atomic.Bool
+	var directReplySeen, officeArchiveSeen atomic.Bool
 	var collaborationEffortSeen atomic.Bool
 	steerGate, steerEntered := make(chan struct{}), make(chan struct{})
 	stopEntered, stopRelease := make(chan struct{}, 1), make(chan struct{})
@@ -230,7 +230,14 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 				reply = "Checked: 42"
 			case 4:
 				directReplySeen.Store(bytes.Contains(modelBody, []byte("Checked: 42")))
+				officeArchiveSeen.Store(bytes.Contains(modelBody, []byte("local-fixture-archived-reference")))
 				reply = "Published: 42"
+			case 7, 8:
+				reply = "Consider the proposed date."
+			case 9, 10:
+				reply = `{"choice":"yes","reason":"The date works."}`
+			case 11:
+				reply = "Minutes: ask the owner to confirm a date."
 			}
 		}
 		if plan := collaborationPlan.Load(); plan != nil {
@@ -1321,6 +1328,21 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	for _, role := range []string{"writer", "reviewer"} {
 		b.call("POST", runPath+"/office/members", roleReference{role, 1}, 202, nil)
 	}
+	library := runPath + "/office/library"
+	note := officeLibraryInput{Action: "create", ID: uuid(), Title: "Test note", Kind: "guide", Scope: officeScope{DeviceID: device.ID, ProjectID: device.Projects[0].ID}, Text: "local-fixture-archived-reference"}
+	var folioCatalog officeLibraryView
+	b.call("POST", library, note, 200, &folioCatalog)
+	b.call("POST", library, note, 200, &folioCatalog)
+	if len(folioCatalog.Items) != 1 || folioCatalog.Text != "" {
+		t.Fatal("archive not idempotent")
+	}
+	record := officeLibraryInput{Action: "read", ID: folioCatalog.Items[0].ID, Scope: note.Scope}
+	b.call("POST", library, record, 200, &folioCatalog)
+	if folioCatalog.Text != note.Text {
+		t.Fatal("local note did not round trip")
+	}
+	record.Action = "pin"
+	b.call("POST", library, record, 200, nil)
 	input := officeInput{RequestID: uuid(), Text: "Check and publish a number."}
 	b.call("POST", runPath+"/office/messages", input, 202, nil)
 	b.call("POST", runPath+"/office/messages", input, 200, nil)
@@ -1328,15 +1350,23 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	if len(run.Tasks) != 2 || run.Tasks[0].Result != "Published: 42" || run.Tasks[1].OfficeFrom != "writer" || !directReplySeen.Load() || modelCalls.Load()-officeStart.Load() != 4 {
 		t.Fatalf("office direct reply was not delivered exactly once: %+v", run.Tasks)
 	}
+	if !officeArchiveSeen.Load() {
+		t.Fatal("missing local archive in worker context")
+	}
+	record.Action = "unpin"
+	b.call("POST", library, record, 200, nil)
+	record.Action = "forget"
+	b.call("POST", library, record, 200, nil)
 	writer := run.Tasks[0]
 	if writer.ThreadID == "" || writer.ThreadID == run.ThreadID || writer.ThreadID == run.Tasks[1].ThreadID {
 		t.Fatal("office sessions not isolated")
 	}
 	b.call("POST", runPath+"/office/messages", officeInput{RequestID: uuid(), Text: "@" + writer.Title + " Please continue."}, 202, nil)
 	waitForRun("completed")
-	if len(run.Tasks) != 1 || run.Tasks[0].ThreadID != writer.ThreadID || modelCalls.Load()-officeStart.Load() != 5 {
-		t.Fatal("direct mention should reuse the worker without calling the coordinator")
+	if len(run.Tasks) != 1 || run.Tasks[0].ThreadID == "" || run.Tasks[0].ThreadID == writer.ThreadID || modelCalls.Load()-officeStart.Load() != 5 {
+		t.Fatal("direct mention after unpin must isolate private context and skip the assistant")
 	}
+	publicWriter := run.Tasks[0].ThreadID
 	// A caller in another account has no connection to the enrolled executor.
 	// Only approval by the lender can create a dedicated turn on that PC.
 	borrower := browser(t, httpServer.URL, "office-borrower")
@@ -1367,6 +1397,23 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	borrower.call("GET", runPath, nil, 404, nil)
 	b.call("POST", link, officeLoanAction{Action: "publish", WorkID: work.WorkID, Text: "Approved."}, 200, nil)
 	runPath = officePath
+	// Run a bounded vote on the same office and real app-server. Retrying
+	// the submit must not start a second meeting or generate duplicate votes.
+	vote := officeInput{RequestID: uuid(), Text: "Can we schedule a review?", Meeting: &officeMeeting{Kind: "vote", Participants: []string{"writer", "reviewer"}}}
+	b.call("POST", runPath+"/office/messages", vote, 202, nil)
+	b.call("POST", runPath+"/office/messages", vote, 200, nil)
+	waitForRun("completed")
+	m := run.Office.Messages[len(run.Office.Messages)-1]
+	if m.RequestID != vote.RequestID || len(run.Tasks) != 4 || run.Tasks[0].ThreadID != publicWriter || run.Tasks[2].OfficeChoice != "yes" || run.Tasks[3].OfficeChoice != "yes" ||
+		run.Summary != "Minutes: ask the owner to confirm a date." || modelCalls.Load()-officeStart.Load() != 11 || len(m.Meters) != 5 {
+		t.Fatalf("incomplete office vote: %d tasks, %d measured turns, %d model calls", len(run.Tasks), len(m.Meters), modelCalls.Load()-officeStart.Load())
+	}
+	for _, meter := range m.Meters {
+		if meter.Start.IsZero() || meter.End.Before(meter.Start) || meter.Uncertain || meter.Tokens != 15 || meter.Request != "" {
+			t.Fatalf("incorrect execution measurement: %+v", meter)
+		}
+	}
+	t.Log("Official executor confirmed the local archive, two rounds, two votes, one set of minutes and five measured turns")
 	// Exercise the actual office-wide cancellation endpoint, including a
 	// waiting follow-up. The model fixture only unblocks on interruption.
 	stop := officeInput{RequestID: uuid(), Text: "@" + writer.Title + " " + stopFixtureInput}
@@ -1379,7 +1426,7 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	b.call("POST", runPath+"/office/messages", officeInput{RequestID: uuid(), Text: "Follow-up must not run."}, 202, nil)
 	b.call("POST", runPath+"/action", map[string]string{"action": "cancel", "office_session": stop.RequestID}, 200, nil)
 	waitForRun("canceled")
-	if !run.Office.Messages[len(run.Office.Messages)-1].Canceled || modelCalls.Load()-officeStart.Load() != 7 {
+	if !run.Office.Messages[len(run.Office.Messages)-1].Canceled || modelCalls.Load()-officeStart.Load() != 12 {
 		t.Fatal("the emergency stop did not cancel the office queue")
 	}
 	t.Log("Official executor confirmed office peer messages, private lending and emergency stop without replay")

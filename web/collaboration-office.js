@@ -1,4 +1,6 @@
 import { tr, language } from "./i18n.js";
+import { mountOfficeOperations, meetingLabel, meetingMarkup, minutesMarkup, meetingNotes, handoverOptions } from "./collaboration-operations.js";
+const ops = key=>tr("ops."+key);
 import { requestID } from "./browser.js";
 import { uploadButton, mountUploads, hasUploads, attachmentMarkup, prepareUploads } from "./collaboration-uploads.js";
 import { tagLabel, shortName, matchesTags } from "./collaboration-tags.js";
@@ -11,7 +13,7 @@ const t = key => tr("office." + key);
 const exchange = key => tr("exchange." + key);
 const clock = new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit", hour12: false });
 const time = value => value ? clock.format(new Date(value)) : "";
-const running = new Set(["planning", "running", "canceling"]);
+const running = new Set(["planning", "running", "summarizing", "canceling"]);
 const busy = new Set(["running", "approval", "queued", "waiting"]);
 const isNearEnd = el => el.scrollHeight - el.scrollTop - el.clientHeight < 64;
 const style = profile => profile.id === profile.role ? profile.id : collaborationRoomStyle(profile.id);
@@ -87,6 +89,8 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
           <div class="office-context-bar">
             <button type="button" data-work-scope><b aria-hidden="true">▣</b><span></span><b aria-hidden="true">⌄</b></button>
             ${uploadButton}
+            <button type="button" data-library><b aria-hidden="true">▥</b><span>${ops("libraryShort")}</span></button>
+            <button type="button" data-meet><b aria-hidden="true">◎</b><span>${ops("meet")}</span></button>
           </div>
           <div class="office-shortcuts">
             <button type="button" data-at><b>@</b> ${t("members")}</button>
@@ -153,6 +157,16 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
   const key = id => run.id + "/office/" + id;
   const person = (id, name, thread, index) => `<button type="button" class="office-avatar" data-person="${esc(id)}" data-thread="${esc(thread || "")}" data-message="${index ?? ""}" aria-label="${esc(name || profile(id).name)}">
     <canvas width="28" height="28" data-face="${esc(id)}" aria-hidden="true"></canvas></button>`;
+  const operations = mountOfficeOperations({getRoom:()=>run, dialog,esc,save,scopeLabel,getDraft:draft,deviceFor,refresh,api,hire,chooseLocation,toast,statuses,
+    onMeeting(d,agenda) {
+      if (!run || draft()!==d || d.pending || d.forward || hasUploads(d) || d.criteria?.length || d.reworkRevision!=null ||
+          d.focus || input.value.trim()!==agenda || d.text.trim()!==agenda) return;
+      d.text=input.value="";
+      d.error="";
+      clearSuggestions();
+      paintComposer();
+    },
+  });
   function portraits(parent) {
     for (const canvas of parent.querySelectorAll("[data-face]")) {
       const id = canvas.dataset.face;
@@ -168,7 +182,7 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
     }
   }
   function activity(id) {
-    if (id === "coordinator") return run.status === "planning" ? run.coordinator_status || "planning" : "idle";
+    if (id === "coordinator") return ["planning","summarizing"].includes(run.status) ? run.coordinator_status || run.status : "idle";
     const tasks = (run.tasks || []).filter(task => task.profile_id === id);
     return tasks.find(task => task.status === "approval" || task.status === "running")?.status ||
       tasks.find(task => busy.has(task.status))?.status || tasks.at(-1)?.status || "idle";
@@ -192,13 +206,14 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
       const p = profile(id), state = activity(id);
       const loc = id === "coordinator" ? activeLocation() : seatScope(run,id);
       const machine = !run.visiting && !guest(id) ? deviceFor(loc.device_id) : null;
+      const offline = machine && !machine.online;
       const place = machine ? [scopeLabel(loc),...deviceTags(machine.id).map(tagLabel)].join(" · ") : "";
       return `<div class="office-seat" data-office="${esc(id)}" data-active="${id === selected}">
         <button type="button" class="office-seat-main" data-person="${esc(id)}" title="${esc(p.name)} · ${t("session")}${place ? " · " + esc(place) : ""}">
           <span class="office-station">
           <canvas width="128" height="80" data-role="${esc(style(p))}" data-state="${esc(state)}" data-avatar-key="${esc(key(id))}" aria-hidden="true"></canvas>
           ${machine ? `<em>${esc(shortName(machine.name))}</em>` : ""}</span>
-          <span>${badge(id)}<strong>${esc(p.name)}</strong><small data-status="${esc(state)}">${state === "planning" ? t("routing") : label(state)}</small></span>
+          <span>${badge(id)}<strong>${esc(p.name)}</strong><small data-status="${offline?"offline":esc(state)}">${offline?t("offline"):state === "planning" ? t("routing") : label(state)}</small></span>
         </button>
         <button type="button" class="office-more" data-more="${esc(id)}" aria-label="${esc(p.name)} · ${t("more")}" aria-haspopup="true">⋯</button>
       </div>`;
@@ -289,7 +304,9 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
       const action = handoff ? `${t("handoff")} ${esc(event.recipient)}
         <button type="button" data-handoff="${i}">${t("handoffView")} (${event.handoffs.length})</button>` :
         t(event.kind === "handoff" ? "handoffEmpty" : event.kind);
-      add("event/" + i, `<div class="office-notice"><time>${time(event.at)}</time>${badge(event.member)}<span>${esc(event.name)} ${action}</span></div>`, event.at);
+      const pickup = event.kind==="left" && !run.visiting && !guest(event.member) && handoverOptions(run,event.member).length ?
+        ` <button type="button" data-handover-from="${esc(event.member)}">${ops("pickup")}</button>` : "";
+      add("event/" + i, `<div class="office-notice"><time>${time(event.at)}</time>${badge(event.member)}<span>${esc(event.name)} ${action}${pickup}</span></div>`, event.at);
     });
     if (!messages.length) {
       rows.push(["welcome", `<div class="office-welcome">
@@ -305,16 +322,17 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
       const wait = m.canceled ? label("canceled") : !phase ? t("queued") : "";
       add(prefix, `<div class="office-line mine"><div class="office-content">
         <div class="office-author">${wait}<time>${time(m.sent_at)}</time><strong>${run.visiting ? exchange("owner") : t("me")}</strong></div>
-        <div class="office-bubble">${m.scope && !run.visiting ? `<small>▣ ${esc(scopeLabel(m.scope))}${m.focus ? " · " + esc(m.focus) : ""}</small>` : ""}${m.file_name ? `<small>↗ ${esc(m.file_name)}</small>` : ""}${esc(m.text)}${run.visiting ? "" : attachmentMarkup(m,run.id,esc) + criteriaMarkup(m.criteria, esc)}</div></div></div>`, m.sent_at);
+        <div class="office-bubble">${m.private && !run.visiting ? `<small>▣ ${ops("private")}${m.assignment?.from?" · "+ops("transfer"):""}${m.references?.length?" · "+ops("libraryShort")+" "+m.references.length:""}</small>` : ""}${m.scope && !run.visiting ? `<small>▣ ${esc(scopeLabel(m.scope))}${m.focus ? " · " + esc(m.focus) : ""}</small>` : ""}${m.file_name ? `<small>↗ ${esc(m.file_name)}</small>` : ""}${esc(m.text)}${run.visiting ? "" : attachmentMarkup(m,run.id,esc) + criteriaMarkup(m.criteria, esc)}</div></div></div>`, m.sent_at);
       if (!phase || m.canceled) return;
+      if (m.meeting) add(prefix+"/meeting",meetingMarkup(run,m,phase,esc),m.sent_at);
       if (phase.status === "planning") {
         const status = run.coordinator_status;
         add(prefix + "/routing", bubble("coordinator", `<span class="office-pending">${status === "approval" ? label(status) : t("routing")} …</span>`));
       }
       const end = m.finished_at || phase.completed_at || phase.updated_at;
-      if (phase.summary) add(prefix + "/reply", bubble("coordinator", `<div class="office-bubble">${esc(phase.summary)}</div>${hiringActions(m)}`, end, "", phase.coordinator_thread_id || phase.thread_id, i), end);
+      if (phase.summary) add(prefix + "/reply", bubble("coordinator", `<div class="office-bubble">${m.meeting ? minutesMarkup(m,phase):""}${esc(phase.summary)}${!run.visiting ? `<div class="office-text-controls"><button type="button" data-file-summary="${i}">▥ ${ops("file")}</button></div>`:""}</div>${hiringActions(m)}`, end, "", phase.coordinator_thread_id || phase.thread_id, i), end);
       const tasks = phase.tasks || [];
-      const plan = workPlan(m, tasks);
+      const plan = m.meeting?"":workPlan(m, tasks);
       if (plan) add(prefix + "/plan", plan, m.sent_at);
       const events = [];
       for (const task of tasks) {
@@ -326,7 +344,7 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
         }
         const result = task.result;
         const files = (phase.deliverables || []).filter(f => f.task_id === task.id && (f.download_url || run.visiting && f.preview_url));
-        const header = task.office_from ? `<small>↳ @${esc(sender?.title || profile(task.office_from).name)}</small>` :
+        const header = m.meeting ? meetingLabel(m,task) : task.office_from ? `<small>↳ @${esc(sender?.title || profile(task.office_from).name)}</small>` :
           task.detail !== task.title ? `<small>${t("assignment")} · ${esc(task.detail)}</small>` : "";
         const state = task.status === "completed" && (result || files.length) ? "" :
           `<span class="office-pending" data-status="${esc(task.status)}">${label(task.status)}${busy.has(task.status) ? " …" : ""}</span>`;
@@ -334,7 +352,8 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
         const controls = result && !run.visiting ? `<div class="office-text-controls">
           <button type="button" data-quote>↗ ${t("forward")}</button>
           ${!guest(id) && run.office.members.includes(id) ? `<button type="button" data-rework>↶ ${t("rework")}</button>` : ""}
-          <button type="button" data-save>↓ ${t("textFile")}</button></div>` : "";
+          <button type="button" data-save>↓ ${t("textFile")}</button>
+          <button type="button" data-file-record>▥ ${ops("file")}</button></div>` : "";
         events.push([task.office_finished_at, k, bubble(id, `<div class="office-bubble" data-phase="${i}" data-result="${esc(task.id)}">${header}${progress}${state}${task.error ? `<small class="office-error">${esc(task.error)}</small>` : ""}${result ? `<p>${esc(result)}</p>` : ""}${controls}</div>`, task.office_finished_at, task.title, task.thread_id)]);
         for (const file of files) {
           events.push([task.office_finished_at, k + "/" + file.id, `<article class="office-file collaboration-deliverable" data-phase="${i}" data-result="${esc(task.id)}">
@@ -458,6 +477,9 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
     for (const button of root.querySelectorAll(".office-shortcuts button")) {
       button.disabled = input.disabled || input.readOnly;
     }
+    $("[data-meet]").disabled = input.disabled || input.readOnly;
+    const pinCount = run.office.pins?.filter(p=>sameScope(p.scope,d.scope||roomScope(run))).length || 0;
+    $("[data-library] span").textContent=ops("libraryShort")+(pinCount?" · "+pinCount:"");
     const count = d.criteria?.length || 0;
     const checks = $("[data-checks]");
     checks.querySelector("span").textContent = count ? t("quickCriteria") + " " + count : t("quickCriteria");
@@ -779,6 +801,7 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
       if (scope !== generation) return;
       if (!keepOpen && modal.contains(form)) modal.close();
       update(result);
+      return true;
     } catch (error) {
       errorBox.textContent = error.message;
       if (scope === generation) void refresh();
@@ -840,7 +863,7 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
   function more(button) {
     const id = button.dataset.more;
     const actions = guest(id) ? ["mention","rename","release"] :
-      [...(id === "coordinator" ? [] : ["mention"]), "rename", "edit", "import", "export", ...(id === "coordinator" ? [] : ["fire"])];
+      [...(id === "coordinator" ? [] : ["mention"]), "rename", "edit", "import", "export", ...(id === "coordinator" ? [] : ["handover","fire"])];
     menu.innerHTML = actions.map(k => `<button type="button" data-option="${k}">${k === "release" ? exchange(k) : t(k)}</button>`).join("");
     menu.dataset.member = id;
     menu.hidden = false;
@@ -855,6 +878,7 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
     if (!run.office.members.includes(id)) return;
     const p = profile(id);
     const name = `<label>${t("name")}<input name="member" required maxlength="100" value="${esc(p.name)}"></label>`;
+    if (action === "handover") return operations.handover(id);
     if (action === "mention") return mention(id);
     if (action === "export") return downloadDocument(roleDocument(p));
     if (action === "fire" || action === "release") {
@@ -1055,6 +1079,11 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
     const el = button.closest("[data-result]");
     const index = Number(el.dataset.phase), phase = run.history?.[index] || run;
     const task = phase.tasks.find(task => task.id === el.dataset.result);
+    if (button.hasAttribute("data-file-record")) {
+      const m=run.office.messages[index];
+      const scope=m.scope || (guest(task.profile_id)?roomScope(run):seatScope(run,task.profile_id));
+      return operations.writeNote("note",task.title+" · "+m.text,task.result,scope);
+    }
     if (button.hasAttribute("data-save")) {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([task.result], { type: "text/plain;charset=utf-8" }));
@@ -1086,6 +1115,15 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
     if (people.hasAttribute("data-expanded") && !("more" in data)) expandRoster(false);
     if (run.visiting && !("person" in data || "dismiss" in data || b.matches(".office-new"))) return;
     if ("handoff" in data) return showHandoff(run.office.events[Number(data.handoff)]);
+    if ("handoverFrom" in data) return operations.handover(data.handoverFrom);
+    if ("meet" in data) return operations.meeting();
+    if ("library" in data) return void operations.library();
+    if ("assignCard" in data) return operations.desk({action:"assign",cardID:data.assignCard,preferred:data.volunteer});
+    if ("fileRecord" in data) return resultAction(b);
+    if ("fileSummary" in data) {
+      const i=Number(data.fileSummary), m=run.office.messages[i], phase=run.history?.[i]||run;
+      return operations.writeNote(m.meeting?"minutes":"note",m.text,meetingNotes(run,m,phase),m.scope || roomScope(run));
+    }
     if ("workScope" in data) chooseLocation();
     else if ("reassign" in data) reassign(data.reassign);
     else if ("hireLocal" in data) void hire(data.hireLocal);
@@ -1219,6 +1257,7 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
       menu.hidden = true;
       expandRoster(false);
       clearSuggestions();
+      if (operations.desk(item)) return;
       if (item.action === "approval") showDetail(item.member, item.thread);
       else if (item.action === "review") review(item.request);
       else if (item.key) jumpTo(item.key);

@@ -4,7 +4,13 @@
 
 AgentTeam 让你从浏览器调度自己电脑上的 AI 员工。可以在群聊里直接派活，也可以先审核分工，再让小队按顺序执行。服务部署在自己的服务器上，连接的电脑沿用各自的 Codex 和模型服务。
 
-### 0.2.12 更新 · 老板办公桌和工作范围
+### 0.2.13 更新 · 会议、档案室与项目看板
+
+在老板模式里，点「现在开会」可以讨论、表决，并把纪要存入终端档案室。在「老板办公桌 → 项目看板」征集认领，确认派工，跟进验收或交给其他员工。打开「经营报表」可查看验收结果、已上报的 Token 和终端忙碌时间。常用档案的摘录会进入对应终端和项目的模型上下文。私有交接和带常用档案的对话对访客隐藏。[查看图文操作指南](docs/office-mode.zh-CN.md#从开会到交付)。
+
+![会议纪要与表决、项目看板待验收栏和经营报表](docs/screenshots/boss-operations-zh-CN.png)
+
+### 老板办公桌和工作范围
 
 打开「Agent 小队 → 新建协作 → 老板模式」。在群聊里安排工作，点顶部的**老板办公桌**查看自己所有办公室的审批、招聘申请和交付。手机上点像素文件柜图标即可打开。团队模板现在归入**精英团队**，已有模板、角色版本和工作记录继续可用。
 
@@ -22,7 +28,7 @@ AgentTeam 让你从浏览器调度自己电脑上的 AI 员工。可以在群聊
 
 想先审计划、设依赖或安排人工确认，选择**预定流程模式**。两种模式均支持外包和只读参观。新建房间默认在外包区显示名称、人数和活动状态，参观默认关闭。未指定范围时，`@全体` 包含在场的外包员工，发送前请核对提示。倒计时最长 3 天，可单独关闭。「急停」请求中断正在执行的工作并取消排队消息。
 
-[老板模式与外包区图文指南](docs/office-mode.zh-CN.md) · [下载离线镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.12)
+[老板模式与外包区图文指南](docs/office-mode.zh-CN.md) · [下载离线镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.13)
 
 ### 把一次好用的分工留给下一次
 
@@ -72,10 +78,10 @@ AgentTeam 让你从浏览器调度自己电脑上的 AI 员工。可以在群聊
 
 ### 本机体验
 
-在 Linux AMD64 上首次安装，请先确认 [Docker Hub 镜像标签](https://hub.docker.com/r/xooooxx/agentteam/tags)中有 `0.2.12`。若标签不可用，可使用下方的离线镜像。升级前请先备份数据，并沿用原数据卷和配置。
+在 Linux AMD64 上首次安装，请先确认 [Docker Hub 镜像标签](https://hub.docker.com/r/xooooxx/agentteam/tags)中有 `0.2.13`。若标签不可用，可使用下方的离线镜像。升级前请先备份数据，并沿用原数据卷和配置。
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.12
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.13
 ```
 
 **Docker Compose** 会从源码构建镜像，并将工作区保存在命名卷中。
@@ -88,12 +94,12 @@ docker compose up -d --build
 
 打开 `http://127.0.0.1:8080`，输入用户名与至少 12 个字符的密码，点击“创建账号”。
 
-**Docker 离线部署**适合不能直接拉取镜像的内网服务器。下载 Linux AMD64 镜像和校验文件，在下载目录运行以下命令。[镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.12)
+**Docker 离线部署**适合不能直接拉取镜像的内网服务器。下载 Linux AMD64 镜像和校验文件，在下载目录运行以下命令。[镜像与校验文件](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.13)
 
 ```sh
-sha256sum -c agentteam-0.2.12-linux-amd64.tar.sha256
-docker load -i agentteam-0.2.12-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.12
+sha256sum -c agentteam-0.2.13-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.13-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.13
 ```
 
 **源码运行**需要 Go 1.26 或更新版本。在项目目录运行 `go run ./cmd/agentteam`，或用 `go build -trimpath -o agentteam ./cmd/agentteam` 编译独立程序。网页资源已随程序内置。
@@ -150,7 +156,7 @@ Windows 支持桌面安装和兼容的原生 `codex.exe`。只有 CLI 时，脚�
 1. **启动容器。** 使用 Compose 时，将上表中的参数填入项目的 `.env`，执行 `docker compose up -d --build`。只有内网 IP 时也可以复制下面的 Docker Run 命令。
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.12
+docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.13
 ```
 
 2. **打开管理网页。** 已有受信任域名时，直接打开域名。使用内建 HTTPS 时，在 Docker 服务器执行下面的命令，把打印出的命令复制到打开网页的电脑上，用 PowerShell 执行。Mac 或 Linux 将末尾的 `windows` 换成 `macos` 或 `linux`。命令会将本次部署的根证书加入浏览器电脑的用户或系统信任库。随后打开 `https://192.168.1.10:8443`。使用 Compose 时改用 `docker compose exec -T agentteam agentteam-entrypoint browser-trust windows`。如果单位管理的浏览器使用单独的信任库，可用 `docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt` 导出公开根证书并导入浏览器。

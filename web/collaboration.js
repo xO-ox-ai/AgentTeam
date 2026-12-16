@@ -445,7 +445,7 @@ export function mountCollaboration({
   });
 
   const desk = mountBossDesk({
-    root, statuses, escapeHTML,
+    root, statuses, escapeHTML, deviceFor,
     onSelect(item) {
       if (!visible || visiting || !runs.some(r => r.id === item.room && r.office && !r.loan)) return;
       selectRun(item.room);

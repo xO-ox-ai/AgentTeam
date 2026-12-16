@@ -61,6 +61,39 @@ Open **Boss desk** at the top of Agent team. On phones, look for the pixel filin
 
 **Request changes** lets you choose an original author and puts unchecked items in an editable draft. Work resumes only when you send it. Accepting or reopening a review records your decision without starting another assignment.
 
+## From a meeting to delivery
+
+> New in AgentTeam 0.2.13. The screenshots use simulated employees and sample usage data.
+
+![Voting and meeting minutes, a task awaiting review, and analytics on a phone](screenshots/boss-operations.png)
+
+Suppose you are considering a staged release. Ask the team about risks, then decide which work to assign.
+
+1. **Call a meeting.** Type “Release tomorrow?” in chat and choose **Meet now**. Pick **Roundtable** or **Discuss and vote**. Select at least two internal employees in the work scope. Only the checked seats participate. Names and mentions in the agenda do not add attendees. Attachments and acceptance checks stay in the chat draft.
+2. **Read the minutes.** Each person speaks once independently and once in response to the group. The assistant writes the minutes. Expect two turns per employee plus one for the assistant, or five turns for two people. Meetings run read-only and respect the office countdown and emergency stop. Each person gets one advisory vote. Missing or invalid responses appear as uncounted. **File in records** includes the agenda, time, attendees, tally and summary.
+3. **Assign work.** Open **Boss desk → Project board**, select an office and choose **New task**. Save an optional assignee and due date. Saving does not start work. The date is a reminder. On an unassigned card, use **Ask for volunteers** to invite one or more internal employees to respond once. When the poll ends, choose a volunteer or select **Assign**, add any acceptance checks and confirm. You can also ask the assistant to plan the work. Mentions in the task text do not change the selected assignee.
+4. **Track progress.** Desktop shows **To do**, **Active**, **Blocked**, **Review** and **Done** together. On a phone, tap the tab for a stage. Cards follow the actual work and review status. Use their actions to open the original message or review a delivery. A poll locks the card while replies are pending. Each revision can be dispatched once. You can archive and restore tasks before dispatch.
+5. **Hand off work.** Use the employee’s **⋯ → Hand over work**, the departure notice or a task card. Stop active work and verify any uncertain results first. Review the original goal, progress, filenames and checks. Edit the notes, select an internal employee, confirm the device and project, then choose **Hand off and start**. Only the approved text and checks go to the recipient. The original thread and files stay in place. Verify file access on the receiving device. An offline device does not trigger automatic reassignment or replay.
+
+### Keep project records on a device
+
+Open **Records** above the composer or on the board. Check the work scope first. An empty selection uses the office’s default device and project. Create a Markdown record on an online Codex device, or file a reply, meeting minutes or handoff. Find records by title or type. Save an edited version as a new record. A project can hold up to 240 entries, each with a body of up to 16 KiB.
+
+- Offices under the same account share a catalog for each device and project. The controller stores the index, integrity information and pins. The document lives under `$CODEX_HOME/agentteam-archive-…/` on the device. Open a record to see its location. Unpin it in all offices before removing it from the catalog. The local file remains.
+- Pin up to three records per project in each office. Future internal work on the matching device and project can read up to about 3,200 bytes from the beginning of each record. **Excerpts enter employee or assistant conversations and the device model’s context.** Keep passwords and keys out of records. If a file changed or went missing, check the device or unpin it.
+- Visitors cannot see messages marked internal, including handoffs and assignments using private records. Pinned excerpts are excluded from contracted employees’ sessions. After unpinning, ordinary assignments resume a separate conversation. Existing private conversations retain their history. When visits are enabled, visitors can see regular chat, public meeting statements, votes and minutes.
+
+### Read the analytics
+
+Open **Boss desk → Analytics** (**Stats** on phones). Choose one or all of your offices and the last 24 hours, 7 days or 30 days.
+
+| Metric | Calculation |
+| --- | --- |
+| Deliveries and average time | Count completed deliveries and measure from submission to completion, including queue time. Meetings and peer replies do not count as separate deliveries. |
+| Acceptance rate | Accepted deliveries divided by accepted plus returned deliveries. Pending and unreviewed items are excluded. Returns and delivered revisions are tracked separately. |
+| Turns and tokens | Turns include the assistant, peer consultations and meetings. Only reported usage contributes to token totals. Check how many turns reported usage. A dash indicates missing data. |
+| Device busy time | Overlapping intervals on one computer count once. Unconfirmed intervals are excluded. The percentage uses the entire selected period and measures busy time, independent of CPU utilization. |
+
 ## Countdown and emergency stop
 
 The default countdown is 30 minutes. Choose from 1 to 4,320 minutes (three days). **Start countdown** restarts it immediately for active work or arms it for the next message when idle. Queued work shares the same deadline.

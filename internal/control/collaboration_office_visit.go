@@ -30,6 +30,30 @@ func visitKey(visit, id string) string {
 	return hashToken(visit + "/" + id)
 }
 
+// Redact both chat and the corresponding media route. Preserve the phase
+// positions so public results cannot become associated with a private goal.
+func (s *Server) officeVisitViewLocked(room *collaborationRun) collaborationRun {
+	view := s.collaborationViewLocked(room)
+	if view.Office == nil {
+		return view
+	}
+	for i, m := range view.Office.Messages {
+		if !m.Private {
+			continue
+		}
+		view.Office.Messages[i] = officeMessage{
+			officeInput: officeInput{Text: "🔒"}, SentAt: m.SentAt, FinishedAt: m.FinishedAt, TimedOut: m.TimedOut, Canceled: m.Canceled,
+		}
+		if i < len(view.History) {
+			history := &view.History[i]
+			history.Goal, history.Summary, history.Tasks, history.Deliverables = "", "", nil, nil
+		} else if i == len(view.History) {
+			view.Goal, view.Summary, view.Tasks, view.Deliverables = "", "", nil, nil
+		}
+	}
+	return view
+}
+
 func (s *Server) visitOffice(w http.ResponseWriter, r *http.Request, session browserSession) {
 	visit := r.PathValue("visit")
 	s.store.mu.Lock()
@@ -39,11 +63,11 @@ func (s *Server) visitOffice(w http.ResponseWriter, r *http.Request, session bro
 		fail(w, 404, "该办公室已关闭参观或不再可用")
 		return
 	}
-	current := s.collaborationViewLocked(room)
+	current := s.officeVisitViewLocked(room)
 	src := current.listing()
 	o := &officeState{Minutes: src.Minutes, TimerDisabled: src.TimerDisabled, Deadline: src.Deadline, TimedOut: src.TimedOut, ServerTime: time.Now().UTC(), Guests: map[string]bool{}, Messages: []officeMessage{}}
 	view := collaborationRun{ID: visit, Title: room.Title, Status: room.Status, TemplateID: officeTemplateID, Office: o,
-		RoleProfiles: map[string]roleProfile{}, UpdatedAt: room.UpdatedAt, Summary: room.Summary}
+		RoleProfiles: map[string]roleProfile{}, UpdatedAt: room.UpdatedAt, Summary: current.Summary}
 	mask := func(id string) string { return visitKey(visit, id) }
 	for id, p := range current.RoleProfiles {
 		if room.FlowRoom != nil && id != "coordinator" && !slices.ContainsFunc(current.Tasks, func(t collaborationTask) bool { return t.ProfileID == id || t.Role == id }) {
@@ -62,7 +86,14 @@ func (s *Server) visitOffice(w http.ResponseWriter, r *http.Request, session bro
 		o.Members = append(o.Members, mask(id))
 	}
 	for i, m := range src.Messages {
-		o.Messages = append(o.Messages, officeMessage{officeInput: officeInput{RequestID: "msg-" + strconv.Itoa(i), Text: m.Text},
+		visible := officeInput{RequestID: "msg-" + strconv.Itoa(i), Text: m.Text}
+		if m.Meeting != nil {
+			visible.Meeting = &officeMeeting{Kind: m.Meeting.Kind}
+			for _, seat := range m.Meeting.Participants {
+				visible.Meeting.Participants = append(visible.Meeting.Participants, mask(seat))
+			}
+		}
+		o.Messages = append(o.Messages, officeMessage{officeInput: visible,
 			SentAt: m.SentAt, FinishedAt: m.FinishedAt, TimedOut: m.TimedOut, Canceled: m.Canceled})
 	}
 	for _, event := range src.Events {
@@ -76,6 +107,7 @@ func (s *Server) visitOffice(w http.ResponseWriter, r *http.Request, session bro
 				collaborationTaskSpec: collaborationTaskSpec{ID: mask(task.ID), ProfileID: mask(task.ProfileID), Title: task.Title, Detail: task.Detail, Role: task.Role},
 				Status:                task.Status, Result: text, OfficeAskedAt: task.OfficeAskedAt, OfficeFinishedAt: task.OfficeFinishedAt,
 				OfficeFrom: mask(task.OfficeFrom), OfficeProgress: task.OfficeProgress,
+				OfficeResponse: task.OfficeResponse, OfficeChoice: task.OfficeChoice,
 			}
 			if room.FlowRoom != nil {
 				entry.Detail = ""
@@ -146,7 +178,7 @@ func (s *Server) visitOfficeMedia(w http.ResponseWriter, r *http.Request, sessio
 				}
 			}
 		}
-		view := s.collaborationViewLocked(room)
+		view := s.officeVisitViewLocked(room)
 		find(view.Deliverables)
 		for _, phase := range view.History {
 			if archive != "" {

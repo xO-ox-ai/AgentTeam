@@ -3,6 +3,7 @@ package control
 import (
 	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -15,6 +16,8 @@ import (
 // Messages and their recipient snapshots are append-only. History[i] records
 // the work for Messages[i]. The first unarchived message owns the live tasks.
 type officeState struct {
+	Pins          []officeFolio          `json:"pins,omitempty"`
+	Cards         []officeCard           `json:"cards,omitempty"`
 	WorkScopes    map[string]officeScope `json:"work_scopes,omitempty"`
 	Contractors   map[string]roleProfile `json:"contractors,omitempty"`
 	VisitID       string                 `json:"visit_id,omitempty"`
@@ -36,15 +39,17 @@ type officeState struct {
 }
 
 type officeInput struct {
-	ScopeTags      []string       `json:"scope_tags,omitempty"`
-	Scope          *officeScope   `json:"scope,omitempty"`
-	Focus          string         `json:"focus,omitempty"`
-	Criteria       []string       `json:"criteria,omitempty"`
-	ReworkRevision *int           `json:"rework_revision,omitempty"`
-	RequestID      string         `json:"request_id"`
-	Text           string         `json:"text"`
-	Forward        *officeForward `json:"forward,omitempty"`
-	ShareWith      []string       `json:"share_with,omitempty"`
+	Assignment     *officeAssignment `json:"assignment,omitempty"`
+	Meeting        *officeMeeting    `json:"meeting,omitempty"`
+	ScopeTags      []string          `json:"scope_tags,omitempty"`
+	Scope          *officeScope      `json:"scope,omitempty"`
+	Focus          string            `json:"focus,omitempty"`
+	Criteria       []string          `json:"criteria,omitempty"`
+	ReworkRevision *int              `json:"rework_revision,omitempty"`
+	RequestID      string            `json:"request_id"`
+	Text           string            `json:"text"`
+	Forward        *officeForward    `json:"forward,omitempty"`
+	ShareWith      []string          `json:"share_with,omitempty"`
 }
 
 // Preserve the name used at the time of a notice, even after a rename or rehire.
@@ -81,6 +86,9 @@ type officeForward struct {
 }
 
 type officeMessage struct {
+	Meters           []officeMeter          `json:"meters,omitempty"`
+	Private          bool                   `json:"private,omitempty"`
+	References       []officeFolio          `json:"references,omitempty"`
 	Attachments      []officeAttachment     `json:"attachments,omitempty"`
 	Review           *officeReview          `json:"review,omitempty"`
 	TeamReference    string                 `json:"team_reference,omitempty"`
@@ -231,7 +239,7 @@ func (run *collaborationRun) removeOfficeMember(index int) {
 			// Keep the other original recipients, never a new hire. ShareWith
 			// stays immutable for idempotent retries of the original request.
 			m.Mentions = slices.DeleteFunc(slices.Clone(m.Mentions), func(member string) bool { return member == id })
-			if len(m.Mentions) == 0 || len(m.Mentions) == 1 && m.Mentions[0] == "coordinator" {
+			if m.Meeting != nil || len(m.Mentions) == 0 || len(m.Mentions) == 1 && m.Mentions[0] == "coordinator" {
 				m.Canceled, m.OriginalProfiles = true, nil
 			}
 		}
@@ -475,7 +483,7 @@ func (s *Server) sendOfficeMessage(w http.ResponseWriter, r *http.Request, sessi
 		}
 		sameFile := m.Forward == input.Forward || m.Forward != nil && input.Forward != nil && *m.Forward == *input.Forward
 		sameRework := m.ReworkRevision == input.ReworkRevision || m.ReworkRevision != nil && input.ReworkRevision != nil && *m.ReworkRevision == *input.ReworkRevision
-		if m.Text != input.Text || !slices.Equal(m.Attachments, attachments) || m.Focus != input.Focus || !slices.Equal(m.ScopeTags, input.ScopeTags) || !sameOfficeScope(m.Scope, input.Scope) || !sameFile || !sameRework || !slices.Equal(m.Criteria, input.Criteria) || !slices.Equal(m.ShareWith, input.ShareWith) {
+		if !reflect.DeepEqual(input.Assignment, m.Assignment) || !reflect.DeepEqual(input.Meeting, m.Meeting) || m.Text != input.Text || !slices.Equal(m.Attachments, attachments) || m.Focus != input.Focus || !slices.Equal(m.ScopeTags, input.ScopeTags) || !sameOfficeScope(m.Scope, input.Scope) || !sameFile || !sameRework || !slices.Equal(m.Criteria, input.Criteria) || !slices.Equal(m.ShareWith, input.ShareWith) {
 			fail(w, 409, "请求 ID 已用于其他消息")
 			return
 		}
@@ -502,15 +510,19 @@ func (s *Server) sendOfficeMessage(w http.ResponseWriter, r *http.Request, sessi
 		fail(w, 409, officeScopeUnavailable)
 		return
 	}
-	mentions, ok := run.officeMentionsInScope(input.Text, input.Scope)
-	if !ok {
-		fail(w, 400, "未找到提及的成员，请从 @ 列表中选择")
-		return
-	}
-	for _, id := range mentions {
-		if !run.inOfficeScope(id, input.Scope) {
-			fail(w, 409, officeScopeMismatch)
+	var mentions []string
+	if input.Meeting == nil && input.Assignment == nil {
+		var ok bool
+		mentions, ok = run.officeMentionsInScope(input.Text, input.Scope)
+		if !ok {
+			fail(w, 400, "未找到提及的成员，请从 @ 列表中选择")
 			return
+		}
+		for _, id := range mentions {
+			if !run.inOfficeScope(id, input.Scope) {
+				fail(w, 409, officeScopeMismatch)
+				return
+			}
 		}
 	}
 	var internal, external []string
@@ -523,6 +535,19 @@ func (s *Server) sendOfficeMessage(w http.ResponseWriter, r *http.Request, sessi
 		} else if slices.Contains(mentions, id) {
 			external = append(external, id)
 		}
+	}
+	if input.Meeting != nil {
+		if input.Forward != nil || input.ReworkRevision != nil || len(input.Criteria) != 0 || len(input.ShareWith) != 0 || len(attachments) != 0 {
+			fail(w, 409, officeMeetingConflict)
+			return
+		}
+		var problem string
+		mentions, problem = run.meetingRecipients(input.Meeting, internal)
+		if problem != "" {
+			fail(w, 409, problem)
+			return
+		}
+		internal = slices.Clone(mentions)
 	}
 	if len(external) > 0 && len(attachments) > 0 {
 		fail(w, 409, officeFilesPrivate)
@@ -539,6 +564,10 @@ func (s *Server) sendOfficeMessage(w http.ResponseWriter, r *http.Request, sessi
 		return
 	}
 	m := officeMessage{officeInput: input, Attachments: attachments, SentAt: time.Now().UTC(), Members: internal, Mentions: mentions}
+	if problem := run.applyOfficeAssignment(&m); problem != "" {
+		fail(w, 409, problem)
+		return
+	}
 	if input.Forward != nil && input.Forward.FileID == "" {
 		source := run.officeSource(input.Forward)
 		if source == nil || source.Result == "" {
@@ -559,6 +588,16 @@ func (s *Server) sendOfficeMessage(w http.ResponseWriter, r *http.Request, sessi
 		if problem := run.returnOfficeDelivery(m); problem != "" {
 			fail(w, 409, problem)
 			return
+		}
+	}
+	m.References = run.officeReferences(m)
+	m.Private = len(m.References) > 0 || m.Assignment != nil && m.Assignment.From != ""
+	if m.Forward != nil {
+		for _, prev := range o.Messages {
+			if prev.RequestID == m.Forward.MessageID && prev.Private {
+				m.Private = true
+				break
+			}
 		}
 	}
 	o.Messages = append(o.Messages, m)
@@ -682,7 +721,7 @@ func (s *Server) advanceOfficeLocked(run *collaborationRun) {
 		o.Deadline = nil
 		return
 	}
-	previousScope := run.coordinatorScope()
+	previous := len(run.History)
 	if run.Status != "idle" {
 		finished := o.Messages[len(run.History)].FinishedAt
 		run.History = append(slices.Clone(run.History), collaborationPhase{
@@ -693,7 +732,8 @@ func (s *Server) advanceOfficeLocked(run *collaborationRun) {
 			run.History = append(run.History, collaborationPhase{Status: "canceled", CompletedAt: finished})
 		}
 	}
-	if previousScope != run.scopeAt(next) || len(run.History) == 0 && run.scopeAt(next) != run.defaultScope() {
+	if run.scopeAt(previous) != run.scopeAt(next) || !run.sameOfficeMemory(previous, next) ||
+		len(run.History) == 0 && (run.scopeAt(next) != run.defaultScope() || o.Messages[next].Private) {
 		run.selectOfficeThread()
 	}
 	s.clearSettledCoordinatorLocked(run)
@@ -701,6 +741,10 @@ func (s *Server) advanceOfficeLocked(run *collaborationRun) {
 	run.Tasks, run.Error, run.Summary = []collaborationTask{}, "", ""
 	run.CoordinatorStatus, run.CoordinatorRequestID, run.CoordinatorPhase = "", "", ""
 	run.Started, run.CancelRequested, run.DispatchCount = true, false, 0
+	if meeting := o.Messages[next].Meeting; meeting != nil {
+		run.startMeeting(meeting)
+		return
+	}
 	recipients := o.Messages[next].Mentions
 	if len(recipients) > 0 && !slices.Contains(recipients, "coordinator") {
 		for _, id := range recipients {

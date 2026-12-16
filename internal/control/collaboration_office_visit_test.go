@@ -207,3 +207,78 @@ func TestOfficeClosesGrantsAndVisibility(t *testing.T) {
 	}
 	f.lender.call("POST", exchangePath+"/offers", f.offer("writer"), 400, nil)
 }
+
+func TestOfficeVisitPrivateResultsAndPublicVotes(t *testing.T) {
+	f := newTestLoan(t)
+	f.hire("writer", "reviewer")
+	f.b.call("PUT", "/api/collaboration/pool", map[string]any{"devices": []collaborationPoolDevice{{DeviceID: f.pc, Capacity: 1}}}, 200, nil)
+	entry := officeFolio{ID: uuid(), Title: "restricted-record", Scope: officeScope{DeviceID: f.pc}}
+	f.s.store.mu.Lock()
+	key := folioFolder(f.s.store.data.Collaborations[f.id].Group, entry.Scope)
+	err := f.s.saveLibraryLocked(key, []officeFolio{entry})
+	f.s.store.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	office := f.path + "/office"
+	pin := officeLibraryInput{Action: "pin", Scope: entry.Scope, ID: entry.ID}
+	f.b.call("POST", office+"/library", pin, 200, nil)
+	f.b.call("PUT", exchangePath+"/rooms/"+f.id, map[string]any{"revision": f.get().Revision, "allow_visits": true}, 202, nil)
+	token := f.get().Office.VisitID
+	path := exchangePath + "/visits/" + token
+	check := func() collaborationRun {
+		t.Helper()
+		var view collaborationRun
+		f.lender.call("GET", path, nil, 200, &view)
+		raw, _ := json.Marshal(view)
+		for _, secret := range []string{"restricted-", entry.ID, f.pc, "office_libraries", "meters", "references", "pins", "work_scopes"} {
+			if strings.Contains(string(raw), secret) {
+				t.Fatal("private state in visit", secret)
+			}
+		}
+		return view
+	}
+	f.send("@" + f.get().RoleProfiles["writer"].Name + " restricted-work")
+	j := f.next("writer")
+	imageID := hashToken("restricted-media")
+	archive := f.id + "/artifacts/" + imageID
+	dir := f.s.archiveDirectory(j.Turn.Group, f.id)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, imageID), []byte("restricted-image"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.finish(j, "restricted-delivery", ChatFile{ID: "restricted-id", Name: "restricted-file.png", MIME: "image/png", Archive: archive})
+	f.jobs()
+	if r := check(); len(r.Tasks) > 0 || len(r.Deliverables) > 0 || r.Office.Messages[0].Text != "🔒" {
+		t.Fatal("private delivery exposed")
+	}
+	url := path + "/media/" + visitKey(token, archive)
+	f.lender.call("GET", url, nil, 404, nil)
+	f.send("restricted-question")
+	f.finish(f.next(""), `{"reply":"restricted-summary"}`)
+	f.jobs()
+	if r := check(); r.Summary != "" || r.Office.Messages[1].Text != "🔒" || f.get().Summary != "restricted-summary" {
+		t.Fatal("private assistant reply was exposed or removed")
+	}
+	f.lender.call("GET", url, nil, 404, nil)
+	pin.Action = "unpin"
+	f.b.call("POST", office+"/library", pin, 200, nil)
+	meeting := officeInput{RequestID: uuid(), Text: "Open vote", Meeting: &officeMeeting{Kind: "vote", Participants: []string{"writer", "reviewer"}}}
+	f.b.call("POST", office+"/messages", meeting, 202, nil)
+	for _, id := range meeting.Meeting.Participants {
+		f.finish(f.next(id), "Ready")
+	}
+	for range 2 {
+		jobs := f.jobs()
+		if len(jobs) != 1 {
+			t.Fatal("second round missing")
+		}
+		f.finish(jobs[0], `{"choice":"yes","reason":"Agreed"}`)
+	}
+	f.finish(f.next(""), "Public minutes")
+	if r := check(); r.Summary != "Public minutes" || len(r.Tasks) != 4 || r.Tasks[2].OfficeChoice != "yes" || !r.Tasks[2].OfficeResponse || len(r.Office.Messages) != 3 || r.Office.Messages[2].Meeting == nil || r.Office.Messages[2].Meeting.Participants[0] != visitKey(token, "writer") || r.History[1].Summary != "" {
+		t.Fatal("public meeting lost the tally, or a private phase was exposed")
+	}
+}

@@ -6,7 +6,7 @@ const timestamp = new Intl.DateTimeFormat(language, { dateStyle:"medium", timeSt
 // One receipt per original request, including all primary workers' deliveries.
 // Peer answers remain in chat. They are not additional items to approve.
 export function deliveryFor(message, phase) {
-  if (!message || message.canceled || phase?.status !== "completed") return null;
+  if (!message || message.meeting || message.canceled || phase?.status !== "completed") return null;
   const jobs = (phase.tasks || []).filter(task => !task.office_from && task.status === "completed");
   const files = (phase.deliverables || []).filter(file => file.download_url && jobs.some(job => job.id === file.task_id));
   if (!jobs.some(job => job.result) && !files.length) return null;

@@ -67,6 +67,7 @@ type ChatMessage struct {
 	TurnID      string      `json:"turn_id,omitempty"`
 }
 type Thread struct {
+	lastUsage         int64
 	ExecutionSettings *executionSettings `json:"execution_settings,omitempty"`
 	HistoryLoading    bool               `json:"history_loading,omitempty"`
 	HistoryError      *historyReadError  `json:"history_error,omitempty"`
@@ -85,6 +86,7 @@ type Thread struct {
 	UpdatedAt         time.Time          `json:"updated_at"`
 }
 type Request struct {
+	ObservedTokens  int64     `json:"observed_tokens,omitempty"`
 	TurnStatus      string    `json:"turn_status,omitempty"`
 	Mode            string    `json:"mode,omitempty"`
 	ID              string    `json:"request_id"`
@@ -104,6 +106,7 @@ type Request struct {
 	PayloadHash     string    `json:"payload_hash"`
 }
 type diskState struct {
+	OfficeLibraries             map[string][]officeFolio             `json:"office_libraries,omitempty"`
 	OfficePools                 map[string]officePool                `json:"office_pools,omitempty"`
 	CLIReplies                  map[string]terminalCLIReply          `json:"cli_replies,omitempty"`
 	ProjectDecisions            map[string][]projectDecision         `json:"project_decisions,omitempty"`
@@ -285,6 +288,7 @@ func (s *Store) saveLocked() error {
 	view.HistoryRanges = s.data.HistoryRanges
 	view.CollaborationPools = s.data.CollaborationPools
 	view.OfficePools = s.data.OfficePools
+	view.OfficeLibraries = s.data.OfficeLibraries
 	view.Collaborations = s.data.Collaborations
 	view.DeletedCollaborationCreates = s.data.DeletedCollaborationCreates
 	for id, d := range s.data.Devices {

@@ -42,7 +42,7 @@ func normalizeOfficeCriteria(checks []string) bool {
 // task state, room identifier from a visit, or an unfinished delivery.
 func (run *collaborationRun) officeDelivery(id string) int {
 	for i, m := range run.Office.Messages {
-		if m.RequestID != id || m.Canceled || i > len(run.History) {
+		if m.RequestID != id || m.Meeting != nil || m.Canceled || i > len(run.History) {
 			continue
 		}
 		tasks, status := run.Tasks, run.Status

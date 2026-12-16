@@ -567,11 +567,12 @@ func (s *Server) appEvent(d Device, source *app, msg relay.Message) {
 		return
 	}
 	var p struct {
-		ThreadID string `json:"threadId"`
-		TurnID   string `json:"turnId"`
-		ItemID   string `json:"itemId"`
-		Delta    string `json:"delta"`
-		Turn     struct {
+		ThreadID   string        `json:"threadId"`
+		TurnID     string        `json:"turnId"`
+		TokenUsage reportedUsage `json:"tokenUsage"`
+		ItemID     string        `json:"itemId"`
+		Delta      string        `json:"delta"`
+		Turn       struct {
 			ID     string          `json:"id"`
 			Status string          `json:"status"`
 			Error  json.RawMessage `json:"error"`
@@ -640,6 +641,9 @@ func (s *Server) appEvent(d Device, source *app, msg relay.Message) {
 			}
 			if req.TurnID == "" && req.Status != "submitting" {
 				continue
+			}
+			if msg.Method == "thread/tokenUsage/updated" && req.TurnID != "" && t.Group == d.Group && (t.ActiveTurnID == "" || t.ActiveTurnID == turn) {
+				t.observeUsage(&req, p.TokenUsage)
 			}
 			if msg.Method == "turn/started" {
 				req.TurnID = turn

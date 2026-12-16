@@ -58,6 +58,8 @@ type collaborationTaskSpec struct {
 }
 
 type collaborationTask struct {
+	OfficeResponse     bool         `json:"office_response,omitempty"`
+	OfficeChoice       string       `json:"office_choice,omitempty"`
 	GuestSeat          string       `json:"guest_seat,omitempty"`
 	GuestBrief         string       `json:"guest_brief,omitempty"`
 	GuestRequest       string       `json:"guest_request,omitempty"`
@@ -386,6 +388,10 @@ func (s *Server) collaborationViewLocked(run *collaborationRun) collaborationRun
 		o.Messages = slices.Clone(o.Messages)
 		for i := range o.Messages {
 			o.Messages[i].OriginalProfiles = nil
+			o.Messages[i].Meters = slices.Clone(o.Messages[i].Meters)
+			for j := range o.Messages[i].Meters {
+				o.Messages[i].Meters[j].Request = ""
+			}
 		}
 		copy.Office = &o
 		copy.Error = l10n.ErrorMessage(o.Language, copy.Error)
@@ -1149,6 +1155,15 @@ func (s *Server) recoverCollaborations() {
 			}
 		}
 		if uncertain {
+			if m := run.meterMessage(); m != nil {
+				for i := range m.Meters {
+					meter := &m.Meters[i]
+					if meter.End.IsZero() {
+						meter.Uncertain = true
+						meter.Request = ""
+					}
+				}
+			}
 			run.Status = "unknown"
 			run.Error = "服务重启，请在终端会话中确认执行状态"
 			for i := range run.Tasks {
@@ -1367,6 +1382,7 @@ func (s *Server) reserveCollaborationsAt(online map[string]bool, now time.Time) 
 				continue
 			}
 		}
+		copy.startMeters(next, now)
 		if err := s.saveCollaborationLocked(&copy); err != nil {
 			slog.Error("cannot save collaboration dispatch")
 			continue
@@ -1436,7 +1452,11 @@ func (s *Server) reserveCoordinatorLocked(run *collaborationRun, kind string, on
 		input = template.planPrompt(s, run, online)
 	} else {
 		run.Status = "summarizing"
-		input = collaborationSummaryPrompt(run)
+		if run.currentMeeting() != nil {
+			input = run.meetingMinutesPrompt()
+		} else {
+			input = collaborationSummaryPrompt(run)
+		}
 	}
 	run.Error = ""
 	run.DispatchCount++
@@ -1463,6 +1483,9 @@ func collaborationNewJob(run *collaborationRun, kind, taskID string, turn collab
 		if worker {
 			task := collaborationTaskIndex(run.Tasks)[taskID]
 			name = task.Title
+		}
+		if run.currentMeeting() != nil {
+			turn.ReadOnly, turn.FullAccess = true, false
 		}
 		turn.OfficeTitle = trimCollaborationText(name+" · "+run.Title, 100)
 	} else {
@@ -1506,6 +1529,12 @@ func (s *Server) reserveTasksLocked(run *collaborationRun, online map[string]boo
 		run.Status, run.Error = "unknown", "有任务的执行结果待确认"
 	} else if failed {
 		run.Status, run.Error = "failed", "有任务失败或被阻塞，请查看任务详情"
+	} else if meeting := run.currentMeeting(); meeting != nil && meeting.Kind != "claim" {
+		if slices.ContainsFunc(run.Tasks, func(t collaborationTask) bool { return t.Status != "completed" }) {
+			run.Status, run.Error = "failed", officeMeetingChanged
+		} else if job := s.reserveCoordinatorLocked(run, "summary", online, slots); job != nil {
+			jobs = append(jobs, *job)
+		}
 	} else if run.Office != nil {
 		run.Status, run.Error = "completed", ""
 	} else if job := s.reserveCoordinatorLocked(run, "summary", online, slots); job != nil {
@@ -1545,6 +1574,9 @@ func collaborationWorkerJob(run *collaborationRun, task *collaborationTask, kind
 		job.TaskTimeout = time.Duration(run.FixedTeam.TaskTimeoutMinutes) * time.Minute
 	}
 	job.AssistantCLI = task.AssistantCLI
+	if run.currentMeeting() != nil {
+		return job
+	}
 	job.Inputs = collaborationInputFiles(run, task)
 	if run.Office != nil && task.OfficeFrom == "" {
 		message := run.Office.Messages[len(run.History)]
@@ -1644,6 +1676,12 @@ func (s *Server) runCollaborationJob(job collaborationJob) {
 	if job.AssistantCLI != "" {
 		s.executeTeamCLI(ctx, job)
 		return
+	}
+	if run.Office != nil {
+		if err := s.prepareOfficeReferences(ctx, &job); err != nil {
+			s.finishCollaborationJob(job, result, err.Error())
+			return
+		}
 	}
 	if err := s.prepareCollaborationInputs(&job); err != nil {
 		s.finishCollaborationJob(job, result, err.Error())
@@ -1767,6 +1805,7 @@ func (s *Server) finishCollaborationJob(job collaborationJob, result collaborati
 	} else if message != "" {
 		status = "failed"
 	}
+	s.endMeterLocked(&copy, job.Turn.RequestID, status == "unknown")
 	if i >= 0 {
 		copy.Tasks = slices.Clone(copy.Tasks)
 		task := &copy.Tasks[i]
@@ -1835,7 +1874,7 @@ func (s *Server) finishCollaborationJob(job collaborationJob, result collaborati
 			copy.CoordinatorStatus = status
 		} else {
 			s.applyCollaborationCoordinatorResultLocked(&copy, job.Kind, status, result.Text, message)
-			if job.Kind == "summary" && status == "completed" {
+			if job.Kind == "summary" && status == "completed" && copy.Office == nil {
 
 				copy.SummaryArtifactFiles = append(result.ArtifactFiles, collaborationSummaryArtifactRefs(result.Text)...)
 				copy.Tasks = slices.Clone(run.Tasks)
@@ -1861,7 +1900,11 @@ func (s *Server) finishCollaborationJob(job collaborationJob, result collaborati
 func (s *Server) applyCollaborationCoordinatorResultLocked(run *collaborationRun, phase, status, result, message string) {
 	run.Status, run.Error = status, message
 	if run.Office != nil {
-		if status == "completed" {
+		if phase == "summary" && run.currentMeeting() != nil {
+			if status == "completed" {
+				run.Summary = trimCollaborationText(result, run.resultLimit())
+			}
+		} else if status == "completed" {
 			s.applyOfficePlanLocked(run, result)
 		}
 		return
