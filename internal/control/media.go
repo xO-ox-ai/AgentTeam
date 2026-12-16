@@ -17,7 +17,8 @@ import (
 
 type nativeMedia struct {
 	ChatFile
-	Path string
+	Path        string
+	InlineChart bool
 }
 
 var stagedFilePattern = regexp.MustCompile(`(?m)^- ([^\r\n]+?) · ([^\r\n]+)`)
@@ -155,9 +156,26 @@ func outputArtifactRefs(text string) (string, []nativeMedia) {
 }
 
 func assistantArtifactRefs(text string) (string, []nativeMedia) {
+	text, charts := inlineChartRefs(text)
 	visible, files := visualizationRefs(text)
 	visible, outputs := outputArtifactRefs(visible)
-	return visible, append(files, outputs...)
+	files = append(files, outputs...)
+	// A normal download link often accompanies the inline chart. Keep the
+	// stable download ID and apply the chart's thread checks to both.
+	for _, chart := range charts {
+		duplicate := false
+		for i := range files {
+			if files[i].Path == chart.Path {
+				files[i].InlineChart = true
+				duplicate = true
+				break
+			}
+		}
+		if !duplicate {
+			files = append(files, chart)
+		}
+	}
+	return visible, files
 }
 
 func outputArtifactWithinProject(source, cwd string) bool {
@@ -330,6 +348,9 @@ func (s *Server) readMedia(w http.ResponseWriter, r *http.Request, session brows
 				for _, file := range refs {
 					if file.ID == id {
 						source = file.Path
+						if file.InlineChart {
+							source = chartPathForThread(file.Path, thread, a.codexHome)
+						}
 						name = file.Name
 						visualization = item.Type == "agentMessage"
 					}

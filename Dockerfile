@@ -18,7 +18,7 @@ RUN set -eu; for os in windows linux darwin; do for arch in amd64 arm64; do \
 FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS https
 FROM redis:7.4.12-alpine
 RUN apk add --no-cache ca-certificates tzdata && addgroup -g 10001 agentteam && adduser -D -H -u 10001 -G agentteam agentteam && mkdir -p /data && chmod 0700 /data && chown agentteam:agentteam /data
-LABEL org.opencontainers.image.source="https://github.com/xO-ox-ai/AgentTeam" org.opencontainers.image.licenses="MIT" org.opencontainers.image.version="0.2.13"
+LABEL org.opencontainers.image.source="https://github.com/xO-ox-ai/AgentTeam" org.opencontainers.image.licenses="MIT" org.opencontainers.image.version="0.2.16"
 COPY LICENSE THIRD_PARTY_NOTICES.txt /usr/share/licenses/agentteam/
 COPY --from=build /agentteam /usr/local/bin/agentteam
 COPY --from=build /helpers/ /opt/connect/

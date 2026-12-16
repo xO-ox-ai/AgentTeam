@@ -192,6 +192,7 @@ func (s *Server) collaborationOperation(w http.ResponseWriter, r *http.Request, 
 				t.ThreadID, t.ContinuedThreadID, t.ResolvedProjectID = "", "", ""
 				t.DispatchAccepted = false
 				t.FailureRetriesUsed = 0
+				t.InspectionPending, t.Inspections = false, nil
 				if t.ID == in.Task && in.Text != "" {
 					t.Detail += "\n" + in.Text
 				}

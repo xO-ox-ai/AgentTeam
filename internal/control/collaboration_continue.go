@@ -9,6 +9,7 @@ import (
 )
 
 type collaborationPhase struct {
+	AgentProjectID       string                     `json:"agent_project_id,omitempty"`
 	Status               string                     `json:"status,omitempty"`
 	Error                string                     `json:"error,omitempty"`
 	ReviewHistory        []reviewDelivery           `json:"review_history,omitempty"`
@@ -31,11 +32,13 @@ func collaborationHistoryView(history []collaborationPhase) []collaborationPhase
 	view := append([]collaborationPhase{}, history...)
 	for i := range view {
 		phase := &view[i]
-		phase.RequestID, phase.RequestHash = "", ""
+		phase.Summary, _ = inlineChartRefs(phase.Summary)
+		phase.RequestID, phase.RequestHash, phase.AgentProjectID = "", "", ""
 		phase.SummaryArtifactFiles = nil
 		phase.Tasks = append([]collaborationTask{}, phase.Tasks...)
 		for j := range phase.Tasks {
 			task := &phase.Tasks[j]
+			task.Result, _ = inlineChartRefs(task.Result)
 			task.RequestID = ""
 			task.ArtifactFiles = nil
 			task.ContinuedThreadID = ""
@@ -46,6 +49,7 @@ func collaborationHistoryView(history []collaborationPhase) []collaborationPhase
 			}
 			task.Attempts = append([]collaborationTaskAttempt(nil), task.Attempts...)
 			for k := range task.Attempts {
+				task.Attempts[k].Result, _ = inlineChartRefs(task.Attempts[k].Result)
 				task.Attempts[k].RequestID = ""
 				task.Attempts[k].ArtifactFiles = nil
 			}
@@ -133,7 +137,7 @@ func (s *Server) continueCollaboration(w http.ResponseWriter, r *http.Request, s
 	copy.History = append(append([]collaborationPhase{}, run.History...), collaborationPhase{
 		Goal: run.Goal, CompletedAt: run.UpdatedAt, Tasks: run.Tasks, Gates: run.Gates, Summary: run.Summary,
 		RequestID: run.ContinuationRequestID, RequestHash: run.ContinuationHash,
-		CoordinatorThreadID: run.ThreadID, SummaryArtifactFiles: run.SummaryArtifactFiles,
+		CoordinatorThreadID: run.ThreadID, AgentProjectID: run.AgentProjectID, SummaryArtifactFiles: run.SummaryArtifactFiles,
 	})
 	copy.TaskProfiles = nil
 	copy.Goal, copy.FollowUpContext = input.Goal, input.Context

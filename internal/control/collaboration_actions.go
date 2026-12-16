@@ -197,13 +197,14 @@ func (s *Server) collaborationAction(w http.ResponseWriter, r *http.Request, ses
 				return
 			}
 			for _, task := range run.Tasks {
-				if input.ThreadID != "" && task.DeviceID == input.DeviceID && task.ThreadID == input.ThreadID {
+				if !run.SingleAgent && input.ThreadID != "" && task.DeviceID == input.DeviceID && task.ThreadID == input.ThreadID {
 					s.store.mu.Unlock()
 					fail(w, 409, "协调与执行须使用不同的会话，请为协调选择新会话")
 					return
 				}
 			}
 			copy.DeviceID, copy.ProjectID, copy.ThreadID = input.DeviceID, input.ProjectID, input.ThreadID
+			copy.AgentProjectID = ""
 		}
 		if input.DeviceID != "" || len(input.ModelSelection) != 0 {
 			copy.ModelSelection = nil
@@ -273,6 +274,9 @@ func (s *Server) prepareCollaborationRetryLocked(run *collaborationRun) error {
 		return errors.New("同时运行的协作已达上限，请等待其他协作结束")
 	}
 	run.ThreadID = s.collaborationRetryThreadLocked(run.DeviceID, run.ThreadID)
+	if run.ThreadID == "" {
+		run.AgentProjectID = ""
+	}
 	if _, err := s.collaborationCoordinatorTargetLocked(run, false); err != nil {
 		return err
 	}
@@ -335,6 +339,9 @@ func (s *Server) reconcileCollaboration(w http.ResponseWriter, r *http.Request, 
 			continue
 		}
 		task.Status, task.Error, task.Result = status, "", trimCollaborationText(result, run.resultLimit())
+		if run.acceptRoleAction(task) {
+			continue
+		}
 		s.applyDeliveryStatus(run, task)
 		if run.Office != nil {
 			s.store.mu.Lock()

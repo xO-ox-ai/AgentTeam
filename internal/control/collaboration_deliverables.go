@@ -67,6 +67,17 @@ func (s *Server) collaborationDeliverablesLocked(group, coordinatorDevice, coord
 ) []collaborationDeliverable {
 	var out []collaborationDeliverable
 	files := make(map[string]int)
+	// Filename-only references are rooted in the native thread. Two workers
+	// on one device can legitimately produce different copies of chart.html.
+	fileKey := func(device, thread string, file ChatFile) string {
+		if strings.EqualFold(path.Ext(file.Name), ".html") && file.ID == hashToken("pc-chart:"+file.Name) {
+			if thread == "" {
+				thread = file.Archive
+			}
+			return device + "/" + thread + "/" + file.ID
+		}
+		return device + "/" + file.ID
+	}
 	addFile := func(device, thread, taskID, title string, file ChatFile, at time.Time) {
 		if (file.Archive == "" && (!collaborationIDPattern.MatchString(device) || !collaborationIDPattern.MatchString(thread))) ||
 			!collaborationArtifactID.MatchString(file.ID) || file.Name == "" {
@@ -91,7 +102,7 @@ func (s *Server) collaborationDeliverablesLocked(group, coordinatorDevice, coord
 			"video/mp4", "video/webm", "video/ogg":
 			item.PreviewURL = base + "?v=" + version
 		}
-		key := device + "/" + file.ID
+		key := fileKey(device, thread, file)
 		if index, exists := files[key]; exists {
 			if out[index].UpdatedAt.Before(at) {
 				out[index] = item
@@ -234,8 +245,8 @@ func (s *Server) collaborationDeliverablesLocked(group, coordinatorDevice, coord
 	// to replace a link to the producing worker on the same terminal.
 	if device := s.store.data.Devices[coordinatorDevice]; device != nil && device.Group == group && !device.Revoked {
 		for _, file := range append(collaborationSummaryArtifactRefs(summary), summaryFiles...) {
-			key := coordinatorDevice + "/" + file.ID
-			if _, found := files[key]; !found && !rejectedFiles[key] {
+			key := fileKey(coordinatorDevice, coordinatorThread, file)
+			if _, found := files[key]; !found && !rejectedFiles[coordinatorDevice+"/"+file.ID] {
 				addFile(coordinatorDevice, coordinatorThread, "", "协调汇总", file, updated)
 			}
 		}

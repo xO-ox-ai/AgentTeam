@@ -1,13 +1,15 @@
 services:
   agentteam:
     build: .
-    image: ${AGENTTEAM_IMAGE:-agentteam:0.2.13}
+    image: ${AGENTTEAM_IMAGE:-agentteam:0.2.16}
     restart: unless-stopped
     ports:
       - "${AGENTTEAM_BIND_IP:-127.0.0.1}:8080:8080"
       - "8443:8443"
     command: ["-listen", "0.0.0.0:8080", "-origin", "${AGENTTEAM_ORIGIN:-http://127.0.0.1:8080}", "-data", "/data"]
     environment:
+      AGENTTEAM_CONNECTION_CIDRS: ${AGENTTEAM_CONNECTION_CIDRS:-}
+      AGENTTEAM_CONNECTION_CA_FILE: ${AGENTTEAM_CONNECTION_CA_FILE:-}
       # Official Codex requires HTTPS across computers. Enable when you have no trusted HTTPS URL.
       # 官方 Codex 跨设备直连需要 HTTPS。没有受信任的 HTTPS 地址时开启，并填写宿主机内网 IP。
       AGENTTEAM_BUILTIN_HTTPS: ${AGENTTEAM_BUILTIN_HTTPS:-false}

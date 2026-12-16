@@ -1,5 +1,9 @@
 # Boss Mode and predefined workflows
 
+[Single-agent mode and the connection library](collaboration-connections.md)
+
+[Interactive charts and skill suggestions](interactive-results.md#quick-start)
+
 Open **Agent team → New collaboration**. Choose **Boss Mode** for a persistent group chat, or **Predefined workflow mode** to review a plan and run steps in dependency order. The previous default template keeps its existing ID and saved runs.
 
 [简体中文](office-mode.zh-CN.md) · [AgentTeam](../README.md)
@@ -16,7 +20,7 @@ Open **Agent team → New collaboration**. Choose **Boss Mode** for a persistent
 ## How the assistant chooses people
 
 - **Without a mention**, the assistant looks at existing Elite Teams, their responsibilities, steps and dependencies. It adapts the work to your request. If it cites a team, the name appears with the hiring proposal or work plan. It skips hidden teams and can make a new plan when nothing fits.
-- **To address someone directly**, type `@`, select a name with the arrow keys and press Enter. When you mention only workers, the message goes straight to their sessions. `@all` and `@全体` exclude the assistant. With no scope selected they include contractors. Check the external recipients shown before sending.
+- **To address someone directly**, type `@`, choose a member or everyone and press Enter or Tab. Type a name to filter the list or tap a suggestion. When you mention only workers, the message goes straight to their sessions. `@all` and `@全体` exclude the assistant. With no scope selected they include contractors. Check the external recipients shown before sending.
 - **Automatic assignments** go only to internal staff present when you sent that message. Using a template never hires anyone, brings in contractors or resends earlier messages to new hires.
 - **For a direct question**, the sender yields its execution slot. A colleague replies in their own session and the sender resumes with that answer. This works with a single slot. Each user message allows up to eight questions, with no nested questions, duplicates or self-addressed requests.
 
@@ -49,7 +53,9 @@ On a phone, tap **Members** to expand the roster or the office title to switch r
 
 ## Review work at the Boss desk
 
-Open **Boss desk** at the top of Agent team. On phones, look for the pixel filing cabinet. The desk covers your own offices. Filter by office or search for employees, assignments, results and filenames.
+Open **Boss desk** at the top of Agent team or below the member list. On phones, tap the small desk at the top or expand **Members**. The desk covers your own offices. Filter by office or search for employees, assignments, results and filenames.
+
+When a decision or delivery arrives, files pile up on the desk. The larger shortcut shows a red dot and fluttering papers. With reduced motion enabled the files stay still. Opening either desk clears the alert and tidies the desk. The counter at the top still shows how many decisions need attention.
 
 - **Needs you** lists approvals, uncertain or failed work, hiring proposals and reviews awaiting a decision. Open the relevant conversation or original message from the card.
 - **Deliveries** groups results and archived files by the original assignment. Peer answers stay in chat and do not count as separate deliveries.
@@ -77,7 +83,9 @@ Suppose you are considering a staged release. Ask the team about risks, then dec
 
 ### Keep project records on a device
 
-Open **Records** above the composer or on the board. Check the work scope first. An empty selection uses the office’s default device and project. Create a Markdown record on an online Codex device, or file a reply, meeting minutes or handoff. Find records by title or type. Save an edited version as a new record. A project can hold up to 240 entries, each with a body of up to 16 KiB.
+Open **Records** below the member list or on the board. On a phone, expand **Members** first. Check the work scope first. An empty selection uses the office’s default device and project. Create a Markdown record on an online Codex device, or file a reply, meeting minutes or handoff. Find records by title or type. Save an edited version as a new record. A project can hold up to 240 entries, each with a body of up to 16 KiB.
+
+While the office is visible, a check for new records runs every 45 seconds. The red dot disappears when the project’s records load successfully. Read markers stay in the current browser. The two shortcuts below the member list are hidden from visitors. **Meet now** stays above the composer with no unread indicator.
 
 - Offices under the same account share a catalog for each device and project. The controller stores the index, integrity information and pins. The document lives under `$CODEX_HOME/agentteam-archive-…/` on the device. Open a record to see its location. Unpin it in all offices before removing it from the catalog. The local file remains.
 - Pin up to three records per project in each office. Future internal work on the matching device and project can read up to about 3,200 bytes from the beginning of each record. **Excerpts enter employee or assistant conversations and the device model’s context.** Keep passwords and keys out of records. If a file changed or went missing, check the device or unpin it.

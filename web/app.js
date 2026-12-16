@@ -1,4 +1,4 @@
-import { requestID, copyText } from "./browser.js";
+import { requestID, copyText, skillTarget } from "./browser.js";
 import { language, tr } from "./i18n.js";
 import { createClientAdapters, clientConnectionStages } from "./clients.js";
 import { posixBackground, posixDiscovery } from "./launcher.js";
@@ -89,7 +89,8 @@ function button(text, cls, fn) {
 async function api(path, options = {}) {
   const generation=state.generation;
   const { body, ...rest } = options;
-  const readOnly=!rest.method || rest.method==="GET";
+  const readOnly=!rest.method || rest.method==="GET" ||
+    (path.startsWith("/api/collaborations/") && path.endsWith("/office/library") && body?.action==="activity");
   const requestScope=JSON.stringify([rest.method || "GET",path.split("?")[0]]);
   const recordedError=state.lastError;
   const deviceID=/^\/api\/(?:devices|threads)\/([^/?]+)/.exec(path)?.[1];
@@ -144,13 +145,14 @@ async function api(path, options = {}) {
       code:state.lastError.code,http:response.status,issues:Array.isArray(data.issues)?data.issues:undefined,
     });
   }
-  if(recordedError && state.lastError===recordedError && recordedError.requestScope===requestScope && readOnly){
+  if(recordedError?.readOnly && state.lastError===recordedError && recordedError.requestScope===requestScope && readOnly){
     state.lastError=null;
     renderDiagnostics();
   }
   return data;
 }
 function showLogin() {
+  document.querySelector?.("dialog.chart-dialog[open]")?.close();
   collaboration?.reset();
   $("collaboration-open").removeAttribute?.("aria-current");
   setModelPanel(false);setPermissionPanel(false);
@@ -713,6 +715,8 @@ function renderChat() {
 
   const d = state.devices.find((d) => d.id === t.device_id);
   const client=clientFor(t),p=deviceProjects(d).find(p=>p.id===t.project_id);
+  skillTarget($("input"),client.clientManaged || !d?.online ? "" : t.device_id,t.project_id,t.id);
+  $("input").title = client.clientManaged ? "" : tr("skills.hint");
   $("input").placeholder=`${tr("app.74642897fa")} ${client.name} ${tr("app.45d6894bcc")}`;
   const projectName=p?.name || (t.project_id?tr("app.79f326be44"):tr("app.335f6e2bca"));
   $("delete-current-thread").hidden=!client.canDeleteThread;
@@ -763,7 +767,7 @@ function renderChat() {
     );
     label.append(node("span", "", m.role === "assistant" ? "ON YOUR PC" : ""));
     item.append(label, node("div", "message-body", m.text));
-    if(m.attachments?.length)renderFileAttachments(item,t,m.attachments,existingAttachments);
+    if(m.attachments?.length)renderFileAttachments(item,t,m.attachments,existingAttachments,m.role==="assistant");
     if(m.images?.length){const gallery=node("div","message-images");for(const image of m.images){
       if(!/^[a-f0-9]{64}$/.test(image.id || "")){gallery.append(node("p","fine",tr("app.9a8c83655d")));continue;}
       const identity=`${t.device_id}/${t.id}/${image.id}`,url=`/api/threads/${encodeURIComponent(t.device_id)}/${encodeURIComponent(t.id)}/images/${image.id}`;
@@ -2161,7 +2165,7 @@ $("rename-device-form").addEventListener("submit",async event=>{
  }catch(error){if(generation===state.generation)toast(error.message);}finally{unlock();}
 });
 
-function renderFileAttachments(item,thread,files,existing=new Map()){
+function renderFileAttachments(item,thread,files,existing=new Map(),assistant=false){
  const gallery=node("div","attachment-cards");
  for(const file of files){
   const identity=`${thread.device_id}/${thread.id}/${file.id}/${file.output_turn || ""}`;
@@ -2174,6 +2178,14 @@ function renderFileAttachments(item,thread,files,existing=new Map()){
   if(image){const link=node("a");link.href=base;link.target="_blank";link.rel="noopener noreferrer";const img=node("img");img.src=base;img.alt=file.name || tr("app.d24c10d37d");img.loading="lazy";link.append(img);card.append(link);}
   else if(video){const player=node("video");player.controls=true;player.preload="none";player.src=base;card.append(player);}
   const actions=node("div","attachment-actions");actions.append(name);
+  if(assistant && /\.html$/i.test(file.name || "")){
+   const preview=node("button","text-button",tr("chart.preview"));
+   preview.type="button";
+   preview.dataset.chartHref=base;
+   preview.dataset.chartName=file.name;
+   preview.setAttribute("aria-haspopup","dialog");
+   actions.append(preview);
+  }
   if(!image && !video && (/^text\//.test(kind) || /\.(txt|md|json|csv|log|go|py|js|ya?ml)$/i.test(file.name || ""))){
    actions.append(button(tr("app.13d61fea9f"),"text-button",async()=>{
     const preview=node("pre","file-text-preview",tr("app.86b6d0d630"));card.append(preview);

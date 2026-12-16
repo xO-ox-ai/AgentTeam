@@ -1,4 +1,5 @@
 import { tr } from "./i18n.js";
+import { skillTarget, threadCharts } from "./browser.js";
 const blockedStatuses = new Set(["submitting", "unknown"]);
 const workingStatuses = new Set(["running", "external_running", "submitting"]);
 
@@ -87,10 +88,22 @@ export function mountCollaborationChat({ root, readThread, renderApprovals, send
   }
 
   function showLog(messages, placeholder, continuation) {
-    const visible = (messages || [])
-      .filter((message) => ["user", "assistant"].includes(message.role) && message.text)
+    // A role tab can point at the same physical session as several peers.
+    // Attribute each reply to the role active for that turn, even when the
+    // desktop history has no turn IDs. A marker is only a display hint.
+    let speaker = tr("connections.shared");
+    const tagged = target.sharedProfiles ? (messages || []).map(message => {
+      if (message.role === "user") {
+        const role = /^\[Single agent · ([a-zA-Z0-9_-]+) · (?:plan|task|summary|scheduled)\]\n/.exec(message.text || "")?.[1];
+        speaker = role ? target.sharedProfiles[role]?.name || role : tr("connections.shared");
+      }
+      return {...message, speaker};
+    }) : messages;
+    const visible = (tagged || [])
+      .filter((message) => ["user", "assistant"].includes(message.role) &&
+        (message.text || message.role === "assistant" && message.attachments?.some(f=>/\.html$/i.test(f.name || ""))))
       .slice(-20);
-    const stamp = JSON.stringify([visible.length ? visible.map(({ id, role, text }) => [id, role, text]) : placeholder, continuation?.context]);
+    const stamp = JSON.stringify([visible.length ? visible.map(({ id, role, text, attachments, speaker }) => [id, role, text, attachments, speaker]) : placeholder, continuation?.context]);
     if (stamp === messageStamp) return;
     const stickToBottom = !messageStamp || log.scrollHeight - log.scrollTop - log.clientHeight < 36;
     messageStamp = stamp;
@@ -106,11 +119,13 @@ export function mountCollaborationChat({ root, readThread, renderApprovals, send
       const entry = doc.createElement("div");
       entry.className = `collaboration-chat-message ${message.role}`;
       const label = doc.createElement("strong");
-      label.textContent = message.role === "user" ? tr("app.a0c7716669") : target.title;
+      label.textContent = message.role === "user" ? tr("app.a0c7716669") : message.speaker || target.title;
       const text = doc.createElement("p");
       text.textContent = message.text;
       entry.append(label, text);
-      if (message.role === "assistant" && message.text.trim() === continuation?.context) {
+      const charts = threadCharts(message, target, tr);
+      if (charts) entry.append(charts);
+      if (message.role === "assistant" && message.text?.trim() && message.text.trim() === continuation?.context) {
         let plan;
         try {
           plan = JSON.parse(continuation.context.replace(/^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i, "$1"));
@@ -167,6 +182,8 @@ export function mountCollaborationChat({ root, readThread, renderApprovals, send
     planCancel.hidden = planConfirm.hidden = !draft?.inEditor;
     planConfirm.disabled = busy || target.locked || !!draft?.awaitingRevision;
     input.disabled = busy || !target.online || !display || target.locked || approvalBlocked;
+    skillTarget(input, target.device_id, target.project_id, target.id);
+    input.title = input.dataset.skillTarget ? tr("skills.hint") : "";
     send.disabled = !target.online || !display || inFlight || !!actionRequest || target.locked || approvalBlocked ||
       (!request && (blockedStatuses.has(display.status) || !input.value.trim() ||
         (continuing && (thread?.status !== "idle" || !!readError))));

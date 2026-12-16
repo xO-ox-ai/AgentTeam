@@ -87,7 +87,7 @@ func (s *Server) clearSettledCoordinatorLocked(run *collaborationRun) {
 	}
 	thread := s.store.data.Threads[threadKey(run.coordinatorScope().DeviceID, run.ThreadID)]
 	if thread == nil || thread.Group == run.Group && !thread.External && thread.ActiveTurnID == "" && collaborationThreadSettled(thread.Status) {
-		run.ThreadID = ""
+		run.ThreadID, run.AgentProjectID = "", ""
 	}
 }
 

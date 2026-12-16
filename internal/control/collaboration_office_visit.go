@@ -33,6 +33,23 @@ func visitKey(visit, id string) string {
 // Redact both chat and the corresponding media route. Preserve the phase
 // positions so public results cannot become associated with a private goal.
 func (s *Server) officeVisitViewLocked(room *collaborationRun) collaborationRun {
+	// A later answer can refer to data read earlier in the same session.
+	// Removing a grant cannot make that history safe for other accounts.
+	if room.ConnectionContext || len(room.ConnectionIDs) > 0 {
+		src := room.listing()
+		view := collaborationRun{Status: room.Status, RoleProfiles: room.RoleProfiles}
+		if src == nil {
+			return view
+		}
+		o := &officeState{Minutes: src.Minutes, TimerDisabled: src.TimerDisabled, Deadline: src.Deadline,
+			TimedOut: src.TimedOut, Guests: src.Guests, Members: src.Members, Contractors: src.Contractors}
+		if room.Office != nil {
+			view.Office = o
+		} else {
+			view.FlowRoom = o
+		}
+		return view
+	}
 	view := s.collaborationViewLocked(room)
 	if view.Office == nil {
 		return view

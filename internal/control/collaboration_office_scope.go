@@ -1,6 +1,7 @@
 package control
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -54,11 +55,19 @@ func (run *collaborationRun) coordinatorScope() officeScope {
 // device or in a different project. Only past messages are eligible.
 func (run *collaborationRun) selectOfficeThread() {
 	loc := run.coordinatorScope()
-	run.ThreadID = ""
+	run.ThreadID, run.AgentProjectID = "", ""
 	for i := len(run.History) - 1; i >= 0; i-- {
 		if run.scopeAt(i) == loc && run.History[i].CoordinatorThreadID != "" && run.sameOfficeMemory(i, len(run.History)) {
-			run.ThreadID = run.History[i].CoordinatorThreadID
+			run.ThreadID, run.AgentProjectID = run.History[i].CoordinatorThreadID, run.History[i].AgentProjectID
 			return
+		}
+		if run.sharedRoles() && run.sameOfficeMemory(i, len(run.History)) {
+			for _, t := range slices.Backward(run.History[i].Tasks) {
+				if run.primaryRole(&t) && t.Status == "completed" && t.ThreadID != "" {
+					run.ThreadID, run.AgentProjectID = t.ThreadID, t.ResolvedProjectID
+					return
+				}
+			}
 		}
 	}
 }

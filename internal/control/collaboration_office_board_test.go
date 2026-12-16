@@ -147,6 +147,16 @@ func TestOfficeFolioScopeAndPrivacy(t *testing.T) {
 		t.Fatal("cannot save")
 	}
 	f.s.store.mu.Unlock()
+	input.Action = "activity"
+	var activity map[string]any
+	f.b.call("POST", path, input, 200, &activity)
+	if len(activity) != 2 || activity["folder"] != key || activity["latest_ms"] != float64(entry.Created.UnixMilli()) {
+		t.Fatal("library activity must contain only a project-scoped key and time")
+	}
+	other.call("POST", path, input, 404, nil)
+	input.Scope.ProjectID = "missing"
+	f.b.call("POST", path, input, 409, nil)
+	input.Scope = scope
 	input.Action, input.ID = "pin", entry.ID
 	f.b.call("POST", path, input, 200, nil)
 	input.Action = "forget"

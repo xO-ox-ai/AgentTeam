@@ -86,18 +86,123 @@ export function matchesDesk(item, query) {
   return q.split(/\s+/).every(word => all.includes(word));
 }
 
-const icon = `<svg width="24" height="22" aria-hidden="true" viewBox="0 0 24 22" shape-rendering="crispEdges">
-  <path fill="#132224" d="M0 7h24v14H0z"/><path fill="#8fa6a6" d="M3 1h18v12H3z"/>
-  <path fill="#d4e7de" d="M5 2h14v12H5z"/><path fill="#57766b" d="M7 5h10v2H7zM7 9h7v2H7z"/>
-  <path fill="#9d7952" d="M1 10h5v4h12v-4h5v10H1z"/><path fill="#e6b971" d="M1 10h5v3h12v-3h5v3h-3v3H4v-3H1z"/>
-  <path fill="#ffd8a0" d="M9 17h6v2H9z"/></svg>`;
+// Small pixel scene shared by both entry points. Only the larger sidebar
+// version has room for moving sheets. Keep both layers in the same viewBox.
+const sheet = `<path fill="#f7f1dd" d="M0 0h5v1h1v6H0z"/><path fill="#8297ab" d="M1 2h4v1H1zm0 2h3v1H1z"/><path fill="#a9c6ce" d="M5 0v2H4V0z"/>`;
+const icon = `<svg width="33" height="22" aria-hidden="true" viewBox="0 0 48 32" shape-rendering="crispEdges">
+  <path fill="#101820" d="M2 27h44v3H2z"/>
+  <!-- Brass-trimmed leather chair -->
+  <path fill="#241725" d="M18 1h12v1h2v2h2v13H14V4h2V2h2z"/>
+  <path fill="#d08b3c" d="M18 2h12v1h2v2h1v10H15V5h1V3h2z"/>
+  <path fill="#ffe29a" d="M18 2h11v1H18zm-2 2h1v6h-1zm14-1h2v1h-2z"/>
+  <path fill="#642531" d="M19 3h10v1h2v2h1v9H16V6h1V4h2z"/>
+  <path fill="#ae4445" d="M19 4h10v1h1v7H18V5h1z"/>
+  <path fill="#d66352" d="M19 4h8v1h-8zm-1 2h1v4h-1z"/>
+  <path fill="#762f36" d="M20 6h2v2h-2zm5 0h2v2h-2zm-3 3h2v2h-2zm5 0h2v2h-2z"/>
+  <path fill="#f5b863" d="M20 6h1v1h-1zm5 0h1v1h-1zm-3 3h1v1h-1zm5 0h1v1h-1z"/>
+  <!-- Carved walnut double pedestal desk and leather writing pad -->
+  <path fill="#21141c" d="M5 11h38v2h1v2h2v5h-2v9h-6v-2h-5v-2H15v2h-5v2H4v-9H2v-5h2v-2h1z"/>
+  <path fill="#793928" d="M5 18h38v9h-4v-1h-6v-2H15v2H9v1H5z"/>
+  <path fill="#b3582e" d="M6 19h8v7H6zm28 0h8v7h-8z"/>
+  <path fill="#542529" d="M7 20h6v2H7zm0 3h6v2H7zm28-3h6v2h-6zm0 3h6v2h-6zM16 19h16v5H16z"/>
+  <path fill="#ffa84d" d="M5 19h1v7H5zm8 0h1v6h-1zm21 0h1v6h-1zm7 0h1v7h-1zM16 19h16v1H16z"/>
+  <path fill="#ffdd7e" d="M9 20h2v1H9zm0 3h2v1H9zm28-3h2v1h-2zm0 3h2v1h-2zM5 27h4v1H5zm34 0h4v1h-4z"/>
+  <path fill="#cc7334" d="M18 21h12v1H18zm2 1h8v1h-8z"/>
+  <path fill="#ffdc76" d="M22 20h4v3h-4zm1 3h2v1h-2z"/>
+  <path fill="#a45229" d="M3 16h42v3H3z"/>
+  <path fill="#ffcd72" d="M3 16h42v1H3z"/>
+  <path fill="#e38a44" d="M6 12h36v2h1v1h1v1H4v-1h1v-1h1z"/>
+  <path fill="#b75a2f" d="M6 12h36v1H6zM7 14h7v1H7zm26 0h8v1h-8z"/>
+  <path fill="#512729" d="M16 12h16v1h1v2H15v-2h1z"/>
+  <path fill="#285c51" d="M17 12h14v1h1v2H16v-2h1z"/>
+  <path fill="#598064" d="M17 12h13v1H17z"/>
+  <!-- Green glass banker's lamp -->
+  <path fill="#202029" d="M7 4h6v1h2v5h-4v2h2v2H6v-2h2v-2H5V6h1V5h1z"/>
+  <path fill="#ffbf48" d="M9 9h1v4H9zm-2 3h5v1H7zM6 8h8v1H6z"/>
+  <path fill="#249577" d="M7 5h6v1h1v2H6V6h1z"/>
+  <path fill="#85f0af" d="M7 5h5v1H7zm0 1h1v1H7z"/>
+  <path fill="#fff5b2" d="M7 8h6v1H7zm2 2h1v1H9z"/>
+  <!-- A gold cup on a lacquered plinth -->
+  <path fill="#4c2730" d="M33 4h10v5h-1v1h-2v2h2v2h-8v-2h2v-2h-2V9h-1z"/>
+  <path fill="#e79322" d="M33 5h10v3h-1v1h-2v1h-1v2h2v1h-6v-1h2v-2h-1V9h-2V8h-1z"/>
+  <path fill="#724125" d="M34 6h1v2h-1zm7 0h1v2h-1z"/>
+  <path fill="#ffdc50" d="M35 4h6v2h-1v2h-1v1h-3V8h-1zm2 6h1v2h-1zm-1 2h4v1h-4z"/>
+  <path fill="#fff7b9" d="M35 4h6v1h-6zm1 2h1v2h-1z"/>
+  <g class="desk-pile">
+    <!-- Jumbled folders, a sheet over the edge and papers on the floor -->
+    <path fill="#293044" d="M4 14h8V9h2V5h9v1h1v7h6V8h9v4h4v3h2v3H4z"/>
+    <path fill="#85a7b9" d="M5 14h9V9h-1V7h1V5h8v2h1v7h6v-4h2V8h8v5h4v2h1v2H5z"/>
+    <path fill="#fff5df" d="M14 5h9v2h-9zM13 8h9v1h-9zm0 2h10v2H13zm-3 3h12v1H10zm-5 2h12v2H5zM31 8h8v2h-8zm-1 3h10v1H30zm-1 2h14v2H29zm3 3h12v1H32z"/>
+    <path fill="#e48039" d="M11 12h12v1H11zm6 3h9v2h-9zm11-3h11v1H28z"/>
+    <path fill="#ffce59" d="M11 11h4v1h-4zm6 4h8v1h-8zm11-4h3v1h-3z"/>
+    <path fill="#e9554a" d="M15 6h2v2h-2zm19 3h2v2h-2z"/>
+    <g transform="translate(24 13)">${sheet}</g>
+    <path fill="#adc6ce" d="M1 27h3v-2h9v2h4v3H6v-1H1zm30 1h4v-2h2v-2h8v4h2v2H31z"/>
+    <path fill="#fff3d6" d="M1 26h8v2H1zm4-2h8v2H5zm3 3h9v2H8zm22 0h8v2h-8zm6-2h9v2h-9zm2-2h7v1h-7zm2 5h7v1h-7z"/>
+    <path fill="#eca035" d="M4 26h9v1H4zm32 1h8v1h-8z"/>
+    <path fill="#748b9a" d="M10 28h4v1h-4zm21 0h3v1h-3zm8-3h4v1h-4z"/>
+    <g class="desk-sheet">${sheet}</g>
+    <g class="desk-sheet">${sheet}</g>
+    <g class="desk-sheet">${sheet}</g>
+  </g>
+</svg>`;
 const tabs = ["inbox","board","shelf","brief","report"];
 export const deskButton = `<button class="secondary boss-desk-button" type="button" data-boss-desk aria-haspopup="dialog" hidden>
   ${icon}<span>${t("title")}</span><b hidden></b>
 </button>`;
+export const officeDeskButton = `<button type="button" data-office-desk aria-haspopup="dialog" hidden>
+  <span class="office-tool-art">${icon}</span><span>${t("title")}</span>
+</button>`;
+
+// An unchanged count can hide a new approval. Keep the identities of pending
+// decisions and a delivery watermark, never chat text, titles or file names.
+export function deskNotices() {
+  const memory=new Map();
+  const key=id=>"agentteam.office.read.desk."+id;
+  function read(id) {
+    if (memory.has(id)) return memory.get(id);
+    try {
+      const saved=JSON.parse(localStorage.getItem(key(id)) || "null");
+      if (Array.isArray(saved?.inbox) && Number.isFinite(saved.latest)) return saved;
+    } catch { /* Storage may be disabled. */ }
+    return {inbox:[],latest:0};
+  }
+  function check(view,acknowledge=false) {
+    const rooms=new Map();
+    for (const item of view.brief) {
+      const seen=read(item.room);
+      rooms.set(item.room,{seen:new Set(seen.inbox),inbox:[],latest:seen.latest});
+    }
+    let first="";
+    for (const item of view.inbox) {
+      const state=rooms.get(item.room);
+      if (!state) continue;
+      const id=JSON.stringify([item.request,item.action,item.member || ""]);
+      state.inbox.push(id);
+      if (!state.seen.has(id)) first="inbox";
+    }
+    for (const item of view.shelf) {
+      const state=rooms.get(item.room);
+      if (!state || item.at<=state.latest) continue;
+      first ||= "shelf";
+      state.latest=item.at;
+    }
+    if (acknowledge) for (const [id,{inbox,latest}] of rooms) {
+      const record={inbox,latest};
+      try {
+        localStorage.setItem(key(id),JSON.stringify(record));
+        memory.delete(id);
+      } catch { memory.set(id,record); }
+    }
+    return first;
+  }
+  return {check,clear:()=>memory.clear()};
+}
 
 export function mountBossDesk({ root, statuses, escapeHTML:esc, onSelect, deviceFor }) {
   const launch = root.querySelector("[data-boss-desk]");
+  const shortcut = root.querySelector("[data-office-desk]");
+  const notices = deskNotices();
   const drawer = document.createElement("dialog");
   drawer.className = "boss-desk";
   drawer.setAttribute("aria-label", t("title"));
@@ -205,13 +310,27 @@ export function mountBossDesk({ root, statuses, escapeHTML:esc, onSelect, device
     }
   }
   function resetList() { max = 40; paint(true); }
-  launch.addEventListener("click", () => {
-    if (!view || !view.brief.length) return;
-    tab = "inbox";
+  function indicator(unread) {
+    shortcut.hidden=!view;
+    launch.toggleAttribute("data-unread",!!unread);
+    shortcut.toggleAttribute("data-unread",!!unread);
+    shortcut.title=t("title")+(unread?" · "+t("unread"):"");
+    shortcut.setAttribute("aria-label",shortcut.title);
+  }
+  function openDesk() {
+    if (!view || drawer.open || !view.brief.length) return;
+    tab = notices.check(view) || "inbox";
     stage="";archived=false;
     filter.value = scope.value = "";
     drawer.showModal();
     resetList();
+    notices.check(view,true);
+    indicator(false);
+  }
+  launch.addEventListener("click",openDesk);
+  shortcut.addEventListener("click",openDesk);
+  window.addEventListener("storage",event=>{
+    if (view && event.key?.startsWith("agentteam.office.read.desk.")) indicator(notices.check(view));
   });
   drawer.addEventListener("click", event => {
     const button = event.target.closest("button");
@@ -254,6 +373,8 @@ export function mountBossDesk({ root, statuses, escapeHTML:esc, onSelect, device
     source=[];
     rows = [];
     launch.hidden = true;
+    notices.clear();
+    indicator(false);
     badge.textContent = "";
     launch.removeAttribute("aria-label");
   }
@@ -268,6 +389,7 @@ export function mountBossDesk({ root, statuses, escapeHTML:esc, onSelect, device
     launch.setAttribute("aria-label", t("title") + (total ? " · " + t("inbox") + " " + total : ""));
     badge.hidden = !total;
     badge.textContent = total > 99 ? "99+" : String(total);
+    indicator(notices.check(view));
     paint();
   }
   return { update, clear };

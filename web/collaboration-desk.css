@@ -1,6 +1,8 @@
 /* Owner's desk. Keep filters in reach while browsing a long delivery history. */
 .collaboration-nav .boss-desk-button { position:relative; display:flex; align-items:center; justify-content:center; gap:7px; color:#e6eddb; min-height:38px }
 .boss-desk-button b { color:#2e2410; background:#ffcf82; font-size:11px; border-radius:10px; min-width:18px; line-height:18px; padding:0 4px }
+.boss-desk-button svg { flex:none }
+:is([data-boss-desk],[data-office-desk]):not([data-unread]) .desk-pile, .desk-sheet { display:none }
 .collaboration-nav .nav-short { display:none }
 .collaboration-nav :is(.nav-full,.nav-short) { font:inherit }
 dialog.boss-desk {

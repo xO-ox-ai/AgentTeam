@@ -1,7 +1,8 @@
 import { tr, language } from "./i18n.js";
+import { officeDeskButton } from "./collaboration-desk.js";
 import { mountOfficeOperations, meetingLabel, meetingMarkup, minutesMarkup, meetingNotes, handoverOptions } from "./collaboration-operations.js";
 const ops = key=>tr("ops."+key);
-import { requestID } from "./browser.js";
+import { requestID, skillTarget, threadCharts } from "./browser.js";
 import { uploadButton, mountUploads, hasUploads, attachmentMarkup, prepareUploads } from "./collaboration-uploads.js";
 import { tagLabel, shortName, matchesTags } from "./collaboration-tags.js";
 import { roomScope, seatScope, sameScope, inScope, describeScope, scopeFields, bindScope } from "./collaboration-scope.js";
@@ -21,6 +22,7 @@ const style = profile => profile.id === profile.role ? profile.id : collaboratio
 // Mirror the server's longest-name matching and return recipients in roster
 // order. The server will refuse a send if the guest list has since changed.
 function officeMentions(text, room, profiles) {
+  if (!text.includes("@")) return [];
   const names = [...room.members.map(id => [id, profiles[id].name]), ["*", "全体"], ["*", "all"]]
     .sort((a,b) => b[1].length - a[1].length);
   const found = [];
@@ -53,6 +55,22 @@ const stopIcon = `<svg viewBox="0 0 30 24" shape-rendering="crispEdges" aria-hid
   <g class="office-plunger"><path fill="#6b1e34" d="M4 5h22v8h-3v2H7v-2H4z"/>
   <path fill="#ff5f65" d="M5 5h3V3h14v2h3v5h-3v2H8v-2H5z"/><path fill="#ffc0ad" d="M9 5h10v2H9v2H7V6h2z"/></g></svg>`;
 
+const libraryArt = `<svg viewBox="0 0 28 24" shape-rendering="crispEdges" aria-hidden="true">
+  <path fill="#10171c" d="M2 21h24v2H2zM3 4h22v18H3z"/>
+  <path fill="#95643f" d="M4 4h20v17H4z"/><path fill="#cc9053" d="M4 4h18v17H4z"/>
+  <path fill="#f1c984" d="M3 3h21v2H3zM4 6h1v14H4zM5 13h16v1H5z"/>
+  <path fill="#825939" d="M22 5h3v15h-3zM4 20h18v1H4z"/>
+  <path fill="#3a3233" d="M6 6h15v7H6zM6 14h15v6H6z"/>
+  <path fill="#ea805b" d="M7 7h2v5H7z"/><path fill="#85b68d" d="M9 6h3v6H9z"/>
+  <path fill="#73a7bb" d="M13 7h3v5h-3z"/><path fill="#edba62" d="M16 6h2v6h-2z"/>
+  <path fill="#f4e3b4" d="M7 8h2v1H7zM10 7h1v1h-1zM13 9h3v1h-3zM18 8h2v4h-2z"/>
+  <path fill="#ce8f53" d="M7 15h13v4H7z"/><path fill="#f2bc77" d="M7 15h13v1H7z"/>
+  <path fill="#765039" d="M11 16h5v2h-5z"/><path fill="#fff0c5" d="M12 16h3v1h-3z"/>
+  <path fill="#805235" d="M17 15h5v1h5v6H17z"/><path fill="#e6a64b" d="M17 15h5v2h5v4H17z"/>
+  <path fill="#e6eee1" d="M18 14h7v5h-7z"/><path fill="#91b8b3" d="M19 15h4v1h-4z"/>
+  <path fill="#f6cb70" d="M17 17h10v4H17z"/><path fill="#ffdf96" d="M17 17h10v1H17z"/>
+</svg>`;
+
 export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readChatThread, renderChatApprovals,
   openThread, update, refresh, toast, escapeHTML: esc, renderDeliverable, getProjects, scopeDevices, deviceTags }) {
   root.innerHTML = `
@@ -79,6 +97,10 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
           <button type="button" class="office-add" data-invite>＋ ${t("add")}</button>
         </div>
         <div class="office-roster" id="office-roster"></div>
+        <div class="office-room-tools">
+          ${officeDeskButton}
+          <button type="button" data-library aria-haspopup="dialog"><span class="office-tool-art">${libraryArt}</span><span data-library-label>${ops("libraryShort")}</span></button>
+        </div>
       </aside>
       <section class="office-main" aria-label="${t("room")}">
         <div class="office-transcript">
@@ -89,12 +111,9 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
           <div class="office-context-bar">
             <button type="button" data-work-scope><b aria-hidden="true">▣</b><span></span><b aria-hidden="true">⌄</b></button>
             ${uploadButton}
-            <button type="button" data-library><b aria-hidden="true">▥</b><span>${ops("libraryShort")}</span></button>
             <button type="button" data-meet><b aria-hidden="true">◎</b><span>${ops("meet")}</span></button>
           </div>
           <div class="office-shortcuts">
-            <button type="button" data-at><b>@</b> ${t("members")}</button>
-            <button type="button" data-everyone><b>@</b> ${t("everyone")}</button>
             <button type="button" data-pick="rework"><b>↶</b> ${t("rework")}</button>
             <button type="button" data-pick="forward" title="${t("forwardOutput")}"><b>↗</b> ${t("quickForward")}</button>
             <button type="button" data-checks title="${t("criteria")}" aria-label="${t("criteria")}"><b>☑</b> <span>${t("quickCriteria")}</span></button>
@@ -158,6 +177,13 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
   const person = (id, name, thread, index) => `<button type="button" class="office-avatar" data-person="${esc(id)}" data-thread="${esc(thread || "")}" data-message="${index ?? ""}" aria-label="${esc(name || profile(id).name)}">
     <canvas width="28" height="28" data-face="${esc(id)}" aria-hidden="true"></canvas></button>`;
   const operations = mountOfficeOperations({getRoom:()=>run, dialog,esc,save,scopeLabel,getDraft:draft,deviceFor,refresh,api,hire,chooseLocation,toast,statuses,
+    displayActivity(unread) {
+      const button=$("[data-library]");
+      button.toggleAttribute("data-unread",unread);
+      button.title=unread?ops("newRecords"):ops("libraryShort");
+      if (unread) button.setAttribute("aria-label",button.textContent.trim()+" · "+ops("newRecords"));
+      else button.removeAttribute("aria-label");
+    },
     onMeeting(d,agenda) {
       if (!run || draft()!==d || d.pending || d.forward || hasUploads(d) || d.criteria?.length || d.reworkRevision!=null ||
           d.focus || input.value.trim()!==agenda || d.text.trim()!==agenda) return;
@@ -226,6 +252,7 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
   }
   function countdown() {
     if (!run) return;
+    operations.syncActivity();
     const o = run.office;
     const seconds = o.deadline ? Math.max(0, Math.ceil((Date.parse(o.deadline) - Date.now() - serverOffset) / 1000)) : o.timed_out ? 0 : o.minutes * 60;
     const digits = n => String(n).padStart(2, "0");
@@ -240,7 +267,7 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
   }
   function paintHeader() {
     $(".office-title h2").textContent = run.title;
-    $(".office-title small").textContent = run.visiting ? t("mode") : [t("mode"), device()?.name, online() ? t("online") : t("offline")].filter(Boolean).join(" · ");
+    $(".office-title small").textContent = run.visiting ? t("mode") : [t("mode"), run.single_agent && tr("connections.single"), device()?.name, online() ? t("online") : t("offline")].filter(Boolean).join(" · ");
     $(".office-live").classList.toggle("online", run.visiting ? active() : online());
     const stop = $("[data-stop]");
     stop.disabled = !active() || run.status === "canceling" || stopping;
@@ -331,6 +358,11 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
       }
       const end = m.finished_at || phase.completed_at || phase.updated_at;
       if (phase.summary) add(prefix + "/reply", bubble("coordinator", `<div class="office-bubble">${m.meeting ? minutesMarkup(m,phase):""}${esc(phase.summary)}${!run.visiting ? `<div class="office-text-controls"><button type="button" data-file-summary="${i}">▥ ${ops("file")}</button></div>`:""}</div>${hiringActions(m)}`, end, "", phase.coordinator_thread_id || phase.thread_id, i), end);
+      if (!run.visiting) for (const file of phase.deliverables || []) {
+        if (!file.task_id && file.download_url && /\.html$/i.test(file.name || "")) {
+          add(prefix + "/chart/" + file.id, `<article class="office-file collaboration-deliverable">${renderDeliverable(file)}</article>`, end);
+        }
+      }
       const tasks = phase.tasks || [];
       const plan = m.meeting?"":workPlan(m, tasks);
       if (plan) add(prefix + "/plan", plan, m.sent_at);
@@ -470,6 +502,12 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
   function paintComposer() {
     const d = draft();
     const outside = externalRecipients();
+    const named = officeMentions(input.value,run.office,run.role_profiles);
+    const worker = named.length === 1 && named[0].id !== "*" ? named[0].id : "";
+    const scope = d.scope || (worker ? seatScope(run,worker) : roomScope(run));
+    const target = deviceFor(scope.device_id);
+    skillTarget(input, run.visiting || outside.length || !target?.online ? "" : scope.device_id, scope.project_id);
+    input.title = input.dataset.skillTarget ? tr("skills.hint") : "";
     input.readOnly = !!d.pending;
     input.disabled = ["unknown", "canceling"].includes(run.status);
     send.disabled = input.disabled || !!d.sending || !input.value.trim();
@@ -479,7 +517,8 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
     }
     $("[data-meet]").disabled = input.disabled || input.readOnly;
     const pinCount = run.office.pins?.filter(p=>sameScope(p.scope,d.scope||roomScope(run))).length || 0;
-    $("[data-library] span").textContent=ops("libraryShort")+(pinCount?" · "+pinCount:"");
+    $("[data-library-label]").textContent=ops("libraryShort")+(pinCount?" · "+pinCount:"");
+    operations.syncActivity();
     const count = d.criteria?.length || 0;
     const checks = $("[data-checks]");
     checks.querySelector("span").textContent = count ? t("quickCriteria") + " " + count : t("quickCriteria");
@@ -716,7 +755,8 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
       if (brief) body = `<p>${esc(brief)}</p>${raw(t("originalReply"))}`;
     }
     const name = mine ? t("me") : m.role === "assistant" ? profile(selected).name : "AgentTeam";
-    return `<article class="${mine ? "mine" : ""}"><div class="office-author">${mine ? at : ""}<b>${esc(name)}</b>${mine ? "" : at}</div>${body}</article>`;
+    const charts = threadCharts(m,detailThread(),tr);
+    return `<article class="${mine ? "mine" : ""}"><div class="office-author">${mine ? at : ""}<b>${esc(name)}</b>${mine ? "" : at}</div>${body}${charts?.outerHTML || ""}</article>`;
   }
   async function readDetail() {
     clearTimeout(detailTimer);
@@ -1138,10 +1178,7 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
     else if ("back" in data) modal.close();
     else if ("timer" in data) changeTimer();
     else if ("stop" in data) void stop();
-    else if (("at" in data || "everyone" in data) && !run.office.members.slice(1).some(eligible)) void hire();
     else if ("pick" in data) pickOutput(data.pick);
-    else if ("everyone" in data) mention("*");
-    else if ("at" in data) { insert(/[A-Za-z0-9._+-]/.test(input.value[input.selectionStart-1] || "") ? " @" : "@"); suggest(); }
     else if ("suggest" in data) mention(suggestions[Number(data.suggest)], suggestionStart);
     else if ("person" in data) showDetail(data.person, data.thread, data.message);
     else if ("dismiss" in data) closeDetail();
@@ -1191,12 +1228,16 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
   document.addEventListener("visibilitychange", () => {
     if (run && !document.hidden) { countdown(); void readDetail(); }
   });
+  window.addEventListener("storage",event=>{
+    if (run && event.key?.startsWith("agentteam.office.read.")) operations.activity.paint();
+  });
 
   function show(next) {
     const changed = run?.id !== next.id;
     if (changed) hide();
     const oldTarget = detailThread(), oldMembers = run?.office.edit_revision;
     run = next;
+    $(".office-room-tools").hidden = !!run.visiting;
     serverOffset = next.office.server_time ? Date.parse(next.office.server_time) - Date.now() : 0;
     root.hidden = false;
     if (!drafts.has(run.id)) drafts.set(run.id, { text: "" });
@@ -1226,6 +1267,7 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
   function hide() {
     if (!run) return;
     run = undefined;
+    operations.syncActivity();
     uploads.clear();
     root.hidden = true;
     $("[data-switch-rooms]").setAttribute("aria-expanded", "false");
@@ -1263,7 +1305,7 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
       else if (item.key) jumpTo(item.key);
       else { closeDetail(); log.scrollTop = log.scrollHeight; }
     },
-    reset() { generation++; hide(); drafts.clear(); },
+    reset() { generation++; hide(); drafts.clear(); operations.activity.reset(); },
     refreshApprovals(event) {
       if (!run || run.visiting) return;
       const dest = detailThread();

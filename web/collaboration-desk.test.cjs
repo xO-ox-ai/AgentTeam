@@ -14,7 +14,7 @@ function moduleExports(name, names, imports={}) {
   });
 }
 const tags=moduleExports("tags",["shortName","chooseMachine","scopeMachines","matchesTags"]);
-const location=moduleExports("scope",["inScope","sameScope","seatScope"]);
+const location=moduleExports("scope",["inScope","sameScope","seatScope","roomScope"]);
 const review=moduleExports("review",["deliveryFor"]);
 const {deskItems,matchesDesk}=moduleExports("desk",["deskItems","matchesDesk"],{...location,...review});
 
@@ -189,6 +189,106 @@ test("the report measures overlapping PC activity once and distinguishes missing
   assert.equal(officeReport([room],1,Date.parse(at(90000))).delivered,0);
 });
 
+test("desk reminders follow new decisions and deliveries, independently of meetings",()=>{
+  const saved=new Map();
+  const localStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)};
+  const {deskNotices}=moduleExports("desk",["deskNotices"],{...location,...review,localStorage});
+  const state=deskNotices();
+  const decision={room:"a",request:"one",member:"writer",action:"approval",text:"Sensitive text"};
+  const view={brief:[{room:"a"},{room:"b"}],inbox:[],shelf:[]};
+  assert.equal(state.check(view),"");
+  view.inbox=[decision];
+  assert.equal(state.check(view),"inbox");
+  state.check(view,true);
+  assert.equal(state.check(view),"");
+  view.inbox=[{...decision,request:"two"}];
+  assert.equal(state.check(view),"inbox","replacing one decision must light the dot again");
+  state.check(view,true);
+  view.shelf=[{room:"b",request:"three",at:3,title:"Private title"}];
+  assert.equal(state.check(view),"shelf");
+  state.check(view,true);
+  assert.equal(deskNotices().check(view),"","an already opened snapshot survives a reload");
+  assert.doesNotMatch(JSON.stringify([...saved]),/Sensitive text|Private title/);
+  view.shelf=[{room:"c",request:"other-account",at:4}];
+  assert.equal(state.check(view),"");
+  view.inbox=[];
+  view.shelf=[];
+  assert.equal(state.check(view),"");
+});
+
+test("the archive shortcut ignores late responses for another project and visitors",async()=>{
+  const saved=new Map();
+  const localStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)};
+  const {libraryActivity}=moduleExports("operations",["libraryActivity"],{...location,localStorage});
+  const room={id:"room",device_id:"pc",office:{messages:[]}};
+  const here=location.roomScope(room),there={device_id:"pc",project_id:"other"};
+  const pending=[];
+  const load=()=>new Promise(resolve=>pending.push(resolve));
+  let unread, clock=1;
+  const options={load,display:value=>{unread=value;},now:()=>clock};
+  const state=libraryActivity(options);
+  state.sync(room,here,true);
+  state.sync(room,here,true);
+  assert.equal(pending.length,1);
+  state.sync(room,there,true);
+  pending.shift()({folder:"first",latest_ms:99});
+  await new Promise(setImmediate);
+  assert.equal(unread,false,"previous project's response is ignored");
+  pending.shift()({folder:"second",latest_ms:80});
+  await new Promise(setImmediate);
+  assert.equal(unread,true);
+  state.readLibrary(room,there,{folder:"second",latest_ms:80,text:"Secret document"});
+  assert.equal(unread,false);
+  clock+=46000;
+  state.sync(room,there,true);
+  pending.shift()({folder:"second",latest_ms:81});
+  await new Promise(setImmediate);
+  assert.equal(unread,true);
+  state.sync({...room,visiting:true},there,true);
+  assert.equal(unread,false);
+  assert.equal(pending.length,0);
+  state.reset();
+  libraryActivity(options).sync(room,here,false);
+  assert.equal(unread,false);
+  assert.doesNotMatch(JSON.stringify([...saved]),/Secret document/);
+});
+
+test("an unavailable read marker store still lets the desk be cleared during this session",()=>{
+  const localStorage={getItem:()=>JSON.stringify({latest:1,inbox:[]}),setItem:()=>{throw Error("quota");}};
+  const {deskNotices}=moduleExports("desk",["deskNotices"],{localStorage});
+  const state=deskNotices(),view={brief:[{room:"a"}],inbox:[],shelf:[{room:"a",at:5}]};
+  assert.equal(state.check(view),"shelf");
+  state.check(view,true);
+  assert.equal(state.check(view),"");
+  view.shelf[0].at=6;
+  assert.equal(state.check(view),"shelf");
+  state.clear();
+  view.shelf[0].at=5;
+  assert.equal(state.check(view),"shelf");
+});
+
+test("only the unread sidebar desk animates papers and reduced motion keeps a static pile",()=>{
+  const {deskButton,officeDeskButton}=moduleExports("desk",["deskButton","officeDeskButton"]);
+  for(const html of [deskButton,officeDeskButton]) {
+    assert.match(html,/class="desk-pile"/);
+    assert.match(html,/aria-hidden="true"/);
+  }
+  const css=fs.readFileSync(path.join(__dirname,"collaboration-office.css"),"utf8");
+  assert.match(css,/@media \(prefers-reduced-motion: no-preference\)\s*\{\s*\[data-office-desk\]\[data-unread\] \.desk-sheet/);
+});
+
+test("the sidebar has the boss desk and archive, the composer keeps meetings and inline mentions",()=>{
+  const office=fs.readFileSync(path.join(__dirname,"collaboration-office.js"),"utf8");
+  const tools=office.slice(office.indexOf('class="office-room-tools"'),office.indexOf('</aside>'));
+  const toolbar=office.slice(office.indexOf('class="office-context-bar"'),office.indexOf('class="office-route"'));
+  assert.match(tools,/officeDeskButton/);
+  assert.match(tools,/data-library/);
+  assert.doesNotMatch(tools,/data-meet/);
+  assert.match(toolbar,/data-meet/);
+  assert.doesNotMatch(toolbar,/data-library|data-unread|data-at\b|data-everyone/);
+  assert.match(office,/aria-autocomplete="list" aria-controls="office-mentions"/);
+  assert.match(office,/suggestions\.unshift\("\*"\)/);
+});
 test("new desk and office commands have both English and Simplified Chinese labels",()=>{
   const locales=["en","zh-CN"].map(k=>JSON.parse(fs.readFileSync(path.join(__dirname,"../internal/l10n",k+".json"),"utf8")));
   for(const catalog of locales) {

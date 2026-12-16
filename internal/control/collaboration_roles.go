@@ -245,9 +245,19 @@ func (run *collaborationRun) workerPrompt(task *collaborationTask) string {
 
 func (run *collaborationRun) planningRoleNames() string {
 	var b strings.Builder
-	b.WriteString("\n按每项交付物及以下本轮实际可用的角色职责选人。专业角色与任务匹配时，在任务中同时填写其 role 和 profile_id。界面交互和服务接口分别匹配前端和后端；涉及两端时交代接口样例及联调条件。财务核算和合同责任分别匹配会计和法务。范围或验收标准需要决策时考虑产品；活动方案匹配策划；接收方明确需要跨工位材料清单或版本对照时考虑协作。简单工作交给最合适的一个工位，只在产出可独立交付或需要独立复核时拆分。用户指定的角色和所选模板职责优先。")
+	if run.SingleAgent {
+		b.WriteString("\n按用户指定的分工和交付物选用最少的角色。目录中的名称和说明仅用于选择，优先匹配适用条件，排除不适用的范围。任务同时填写 role 和 profile_id。执行时再加载所选版本的完整步骤。")
+	} else {
+		b.WriteString("\n按每项交付物及以下本轮实际可用的角色职责选人。专业角色与任务匹配时，在任务中同时填写其 role 和 profile_id。界面交互和服务接口分别匹配前端和后端；涉及两端时交代接口样例及联调条件。财务核算和合同责任分别匹配会计和法务。范围或验收标准需要决策时考虑产品；活动方案匹配策划；接收方明确需要跨工位材料清单或版本对照时考虑协作。简单工作交给最合适的一个工位，只在产出可独立交付或需要独立复核时拆分。用户指定的角色和所选模板职责优先。")
+	}
 	for _, role := range slices.Sorted(maps.Keys(run.RoleProfiles)) {
 		p := run.RoleProfiles[role]
+		if run.SingleAgent {
+			if p.Role != "coordinator" {
+				fmt.Fprintf(&b, "\nrole=%s profile_id=%s %q — %q", p.Role, role, p.Name, p.routingBrief())
+			}
+			continue
+		}
 		if _, builtin := builtinRoles[role]; !builtin {
 			if p.Role != "coordinator" {
 				fmt.Fprintf(&b, "\n选用专业角色 %s 时，任务 role 填 %s，profile_id 填 %s。职责：%s", p.Name, p.Role, role, p.Prompt)

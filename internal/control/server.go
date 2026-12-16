@@ -76,6 +76,7 @@ type event struct {
 	Params   json.RawMessage `json:"params,omitempty"`
 }
 type Server struct {
+	connectionOps     connectionGate
 	filing            sync.Map
 	passwordWorkers   chan struct{}
 	lifetime          context.Context
@@ -191,6 +192,7 @@ func New(cfg Config) (*Server, error) {
 	for _, method := range []string{"GET", "POST", "PUT"} {
 		mux.HandleFunc(method+" /api/collaboration/teams", s.authorized(s.fixedTeams))
 	}
+	s.registerConnections(mux)
 	mux.HandleFunc("GET /api/collaboration/pool", s.authorized(s.collaborationPool))
 	mux.HandleFunc("PUT /api/collaboration/pool", s.authorized(s.collaborationPool))
 	mux.HandleFunc("GET /api/collaboration/share/{kind}/{id}", s.authorized(s.communityShare))
@@ -245,6 +247,7 @@ func New(cfg Config) (*Server, error) {
 	mux.HandleFunc("DELETE /api/devices/{device}", s.authorized(s.removeDevice))
 	mux.HandleFunc("POST /api/devices/{device}/probe", s.authorized(s.probeEndpoint))
 	mux.HandleFunc("GET /api/devices/{device}/models", s.authorized(s.listModels))
+	mux.HandleFunc("GET /api/devices/{device}/skills", s.authorized(s.listSkills))
 	mux.HandleFunc("POST /api/devices/{device}/recovery", s.authorized(s.recoverDevice))
 	mux.HandleFunc("POST /api/devices/{device}/sync", s.authorized(s.syncHistoryEndpoint))
 	mux.HandleFunc("DELETE /api/threads/{device}/{thread}", s.authorized(s.deleteThreadEndpoint))
@@ -273,7 +276,7 @@ func New(cfg Config) (*Server, error) {
 	mux.HandleFunc("POST /cloud/environment/{device}/validate", s.validate)
 	mux.HandleFunc("GET /relay/{device}", s.executorSocket)
 	if cfg.Web != nil {
-		for _, route := range []string{"/{$}", "/index.html", "/en/messages.json", "/zh-CN/messages.json", "/browser.js", "/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/collaboration.js", "/collaboration-office.js", "/collaboration-review.js", "/collaboration-desk.js", "/collaboration-operations.js", "/collaboration-board.js", "/collaboration-scope.js", "/collaboration-tags.js", "/collaboration-uploads.js", "/collaboration-exchange.js", "/collaboration-office.css", "/collaboration-desk.css", "/collaboration-exchange.css", "/collaboration-chat.js", "/collaboration-json.js", "/collaboration-catalog.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/windows-bind.json", "/en/windows-bind.json", "/zh-CN/windows-bind.json", "/style.css", "/brand/{asset}"} {
+		for _, route := range []string{"/{$}", "/index.html", "/en/messages.json", "/zh-CN/messages.json", "/browser.js", "/i18n.js", "/app.js", "/interactive.js", "/interactive.css", "/skill-picker.js", "/chart-frame.html", "/codex-viewer-notice.txt", "/clients.js", "/launcher.js", "/connection-library.js", "/collaboration.js", "/collaboration-office.js", "/collaboration-review.js", "/collaboration-desk.js", "/collaboration-operations.js", "/collaboration-board.js", "/collaboration-scope.js", "/collaboration-tags.js", "/collaboration-uploads.js", "/collaboration-exchange.js", "/collaboration-office.css", "/collaboration-desk.css", "/collaboration-exchange.css", "/collaboration-chat.js", "/collaboration-json.js", "/collaboration-catalog.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/windows-bind.json", "/en/windows-bind.json", "/zh-CN/windows-bind.json", "/style.css", "/brand/{asset}"} {
 			mux.Handle("GET "+route, cfg.Web)
 		}
 	}

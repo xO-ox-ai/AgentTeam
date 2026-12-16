@@ -42,7 +42,19 @@ func TestBrowserClientModulesThroughServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
-	for _, path := range []string{"/app.js", "/clients.js", "/launcher.js", "/collaboration-office.js", "/collaboration-review.js", "/collaboration-desk.js", "/collaboration-board.js", "/collaboration-operations.js"} {
+	for path, kind := range map[string]string{
+		"/chart-frame.html": "text/html", "/interactive.css": "text/css", "/codex-viewer-notice.txt": "text/plain",
+	} {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), kind) || w.Body.Len() == 0 {
+			t.Fatal(path, w.Code, w.Header())
+		}
+		if path == "/chart-frame.html" && !strings.Contains(w.Header().Get("Content-Security-Policy"), "sandbox allow-scripts;") {
+			t.Fatalf("chart viewer isolation missing on outer server: %v", w.Header())
+		}
+	}
+	for _, path := range []string{"/app.js", "/interactive.js", "/skill-picker.js", "/browser.js", "/collaboration-chat.js", "/clients.js", "/launcher.js", "/collaboration-office.js", "/collaboration-review.js", "/collaboration-desk.js", "/collaboration-board.js", "/collaboration-operations.js"} {
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Type"), "javascript") {
@@ -199,7 +211,7 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	var collaborationPlan, visualizationReply atomic.Pointer[string]
 	var collaborationStart atomic.Int32
 	var officeStart atomic.Int32
-	var directReplySeen, officeArchiveSeen atomic.Bool
+	var directReplySeen, officeArchiveSeen, sharedRoleSeen atomic.Bool
 	var collaborationEffortSeen atomic.Bool
 	steerGate, steerEntered := make(chan struct{}), make(chan struct{})
 	stopEntered, stopRelease := make(chan struct{}, 1), make(chan struct{})
@@ -234,9 +246,14 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 				reply = "Published: 42"
 			case 7, 8:
 				reply = "Consider the proposed date."
-			case 9, 10:
+			case 13:
+				reply = "First participant's marker: shared-office-728."
+			case 14:
+				sharedRoleSeen.Store(bytes.Contains(modelBody, []byte("shared-office-728")) && bytes.Contains(modelBody, []byte("Single agent")))
+				reply = "Second participant."
+			case 9, 10, 15, 16:
 				reply = `{"choice":"yes","reason":"The date works."}`
-			case 11:
+			case 11, 17:
 				reply = "Minutes: ask the owner to confirm a date."
 			}
 		}
@@ -331,6 +348,13 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	b := browser(t, httpServer.URL, "integration-only-key")
 	root := t.TempDir()
 	home := filepath.Join(root, ".codex")
+	skillDir := filepath.Join(home, "skills", "trend-fixture")
+	if err := os.MkdirAll(skillDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte("---\nname: trend-fixture\ndescription: Plot example time samples locally.\n---\nUse the supplied sample data.\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	project := filepath.Join(root, "project")
 	tmp := filepath.Join(root, "temp")
 	for _, path := range []string{home, project, tmp} {
@@ -550,6 +574,18 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 		t.Fatal("reading empty thread history started a model turn")
 	}
 	t.Log("Fresh sessions with and without a project loaded before the first message without a model request")
+	var skills skillChoices
+	b.call("GET", "/api/devices/"+device.ID+"/skills?thread="+assigned.ID+"&project="+device.Projects[0].ID, nil, 200, &skills)
+	foundSkill := false
+	for _, skill := range skills.Skills {
+		if skill.Name == "trend-fixture" {
+			foundSkill = true
+		}
+	}
+	if !foundSkill || modelCalls.Load() != 0 {
+		t.Fatal("isolated project skill discovery failed or started a turn")
+	}
+	t.Log("Found the temporary skill using the official skills/list method without starting a turn")
 	var catalog struct {
 		Models           []json.RawMessage `json:"models"`
 		CurrentSelection *modelSelection   `json:"currentSelection"`
@@ -1062,6 +1098,13 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 		markdownArchive = "/" + markdownArchive
 	}
 	artifactMarkdown += "\n[下载镜像](<" + markdownArchive + ">) · [SHA256](" + relativeSum + ")"
+	chartBytes := []byte(`<label>Sample <input type="range" min="0" max="2"></label>`)
+	chartPath := filepath.Join(project, "outputs", "trend.html")
+	if err := os.WriteFile(chartPath, chartBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
+	chartJSON, _ := json.Marshal(map[string]string{"path": chartPath, "mode": "wide"})
+	artifactMarkdown += "\n" + chartContentPrefix + string(chartJSON) + chartContentSuffix
 	visualizationReply.Store(&artifactMarkdown)
 	artifactCtx, cancelArtifact := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancelArtifact()
@@ -1074,6 +1117,15 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	}
 	archiveJob := collaborationJob{RunID: run.ID, Kind: "task", TaskID: "implementation", Principal: browserSession{Group: d.Group}, Turn: collaborationTurn{Group: d.Group, DeviceID: device.ID, RequestID: uuid()}}
 	s.archiveCollaborationOutput(artifactCtx, archiveJob, &artifactResult)
+	var archivedChart ChatFile
+	for _, f := range artifactResult.ArtifactFiles {
+		if f.Name == "trend.html" && f.Archive != "" {
+			archivedChart = f
+		}
+	}
+	if archivedChart.ID == "" {
+		t.Fatal("Codex interactive chart was not archived")
+	}
 	var archived ChatFile
 	for _, f := range artifactResult.ArtifactFiles {
 		if f.Name == "application.patch" {
@@ -1085,6 +1137,7 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	}
 	s.store.mu.Lock()
 	s.store.data.Collaborations[run.ID].SummaryArtifactFiles = append(s.store.data.Collaborations[run.ID].SummaryArtifactFiles, archived)
+	s.store.data.Collaborations[run.ID].SummaryArtifactFiles = append(s.store.data.Collaborations[run.ID].SummaryArtifactFiles, archivedChart)
 	s.store.mu.Unlock()
 	if err := os.Remove(buildPath); err != nil {
 		t.Fatal(err)
@@ -1099,6 +1152,21 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 		t.Fatalf("archived file missing after source removal: %d", archivedResponse.StatusCode)
 	}
 	artifactThreadPath := "/api/threads/" + device.ID + "/" + artifactResult.ThreadID
+	for _, chartURL := range []string{artifactThreadPath + "/files/" + archivedChart.ID, "/api/collaborations/" + archivedChart.Archive} {
+		resp, err := b.client.Get(b.base + chartURL + "?download=1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload, readErr := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if readErr != nil || resp.StatusCode != 200 || !bytes.Equal(chartBytes, payload) || !strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment") || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "sandbox") {
+			t.Fatalf("Expected a sandboxed interactive file download, got HTTP %d", resp.StatusCode)
+		}
+		if err := os.Remove(chartPath); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+	t.Log("Codex interactive chart verified through thread and offline collaboration archive")
 	var artifactThread Thread
 	b.call("GET", artifactThreadPath, nil, 200, &artifactThread)
 	var artifactID, wordID, pdfID string
@@ -1430,6 +1498,29 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 		t.Fatal("the emergency stop did not cancel the office queue")
 	}
 	t.Log("Official executor confirmed office peer messages, private lending and emergency stop without replay")
+
+	// The first round prompt does not inject peer answers. Seeing the first
+	// participant's marker during the second role proves real thread reuse.
+	run = collaborationRun{}
+	b.call("POST", "/api/collaborations", collaborationCreate{SingleAgent: true, TemplateID: officeTemplateID, Title: "Shared meeting", DeviceID: device.ID, ProjectID: device.Projects[0].ID, RequestID: uuid()}, 202, &run)
+	runPath = "/api/collaborations/" + run.ID
+	for _, role := range []string{"writer", "reviewer"} {
+		b.call("POST", runPath+"/office/members", roleReference{role, 1}, 202, nil)
+	}
+	vote.RequestID = uuid()
+	b.call("POST", runPath+"/office/messages", vote, 202, nil)
+	b.call("POST", runPath+"/office/messages", vote, 200, nil)
+	waitForRun("completed")
+	if !sharedRoleSeen.Load() || run.ThreadID == "" || len(run.Tasks) != 4 || run.Tasks[2].OfficeChoice != "yes" || run.Tasks[3].OfficeChoice != "yes" ||
+		run.Summary != "Minutes: ask the owner to confirm a date." || modelCalls.Load()-officeStart.Load() != 17 {
+		t.Fatalf("shared vote lost history or repeated a turn: calls=%d seen=%t", modelCalls.Load()-officeStart.Load(), sharedRoleSeen.Load())
+	}
+	for _, task := range run.Tasks {
+		if task.ThreadID != run.ThreadID {
+			t.Fatal("shared meeting opened a separate thread")
+		}
+	}
+	t.Log("Official executor kept four contributions and one summary in the same session")
 }
 
 func testHelperURL(t *testing.T, s *Server, endpoint string) string {

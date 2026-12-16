@@ -83,6 +83,48 @@
 [data-office-room] .office-section .office-add { color:var(--accent); font-size:12px; padding:6px; background:#bbf17c0b }
 .office-roster, .office-log, .office-thread, .office-mentions { overflow:auto; scrollbar-width:thin; scrollbar-color:#39484f transparent; overscroll-behavior:contain }
 .office-roster { padding:0 8px 8px }
+.office-room-tools {
+  flex:none; margin-top:auto; padding:10px 12px 12px;
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
+  border-top:1px solid var(--office-border);
+}
+[data-office-room] .office-room-tools button:is([data-office-desk],[data-library]) {
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+  min-width:0; min-height:86px; padding:7px 2px 9px; font-size:13px; font-weight:500;
+  line-height:1.25; color:#e2ebdf; background:#222e30; border:1px solid #38484a; border-radius:10px;
+}
+[data-office-room] .office-room-tools button:hover:enabled,
+[data-office-room] .office-room-tools button:focus-visible { background:#2c3933; border-color:#536650; color:#eeffda }
+.office-tool-art { display:block; position:relative; width:70px; height:64px; max-width:100% }
+.office-tool-art svg { display:block; width:100%; height:100% }
+.office-room-tools [data-unread] .office-tool-art::after {
+  content:""; position:absolute; top:1px; right:-2px; width:9px; height:9px;
+  background:#ff645d; border-radius:50%; box-shadow:0 0 0 2px #192126; pointer-events:none
+}
+.office-room-tools [data-office-desk] .office-tool-art { width:96px }
+@media (prefers-reduced-motion: no-preference) {
+  [data-office-desk][data-unread] .desk-sheet {
+    display:inline; transform-box:fill-box; transform-origin:center;
+    animation:desk-paper 4.5s linear infinite;
+    --start:14px; --apex:9px; --drift:2px; --land:5px; --tilt:-1;
+  }
+  [data-office-desk] .desk-sheet:nth-last-child(2) {
+    --start:29px; --apex:33px; --drift:40px; --land:37px; --tilt:1; animation-delay:-1.5s;
+  }
+  [data-office-desk] .desk-sheet:last-child {
+    --start:22px; --apex:25px; --drift:17px; --land:19px; --tilt:1; animation-delay:-3s;
+  }
+  @keyframes desk-paper {
+    0%, 56%, 100% { opacity:0; transform:translate(var(--start),9px) scale(.5) }
+    5% { opacity:1 }
+    14% { transform:translate(var(--apex),1px) rotate(calc(var(--tilt)*35deg)) scaleY(.84) }
+    26% { transform:translate(var(--drift),7px) rotate(calc(var(--tilt)*-23deg)) scaleY(.38) }
+    38% { transform:translate(var(--land),14px) rotate(calc(var(--tilt)*21deg)) }
+    48% { opacity:1; transform:translate(var(--drift),20px) rotate(calc(var(--tilt)*-18deg)) scaleY(.55) }
+    55% { opacity:0; transform:translate(var(--land),23px) scaleY(.2) }
+  }
+}
+.office-room-tools[hidden], .is-visiting .office-room-tools { display:none }
 .office-seat { position:relative; border-radius:10px; border:1px solid transparent; gap:0; margin:3px 0 }
 .office-seat:hover { background:#ffffff06 }
 .office-seat[data-active="true"] { background:#293831; border-color:#4b6547 }
@@ -230,6 +272,13 @@
 }
 @container room (max-width: 730px) {
   .office-grid { flex-direction:column }
+  .office-people:not([data-expanded]) .office-room-tools { display:none }
+  .office-people[data-expanded] .office-room-tools { padding:8px 12px max(10px,env(safe-area-inset-bottom)) }
+  [data-office-room] .office-people[data-expanded] .office-room-tools button {
+    min-height:82px; gap:3px; padding:5px 4px 7px; font-size:13px
+  }
+  .office-people[data-expanded] .office-tool-art { width:62px; height:56px }
+  .office-people[data-expanded] [data-office-desk] .office-tool-art { width:84px }
   .office-people { flex:none; border:0; border-bottom:1px solid var(--office-border); flex-direction:row; align-items:center }
   .office-people .office-section { padding:2px 6px; gap:0; flex-direction:column; flex:none }
   .office-people .office-section h3 { font-size:12px; position:relative; display:flex; align-items:center; min-height:33px; padding-inline:3px 18px }
@@ -471,8 +520,7 @@ dialog.office-modal:has(.office-review) { width:min(740px,calc(100vw - 16px)) }
 }
 
 /* Meetings, local files and handovers share the chat's modal and shortcuts. */
-[data-office-room] .office-context-bar [data-meet] { color:var(--accent); background:#29382d; flex:none; border:1px solid #435a46; border-radius:8px }
-[data-office-room] .office-context-bar [data-library] { flex:none }
+[data-office-room] .office-context-bar [data-meet] { flex:none }
 [data-office-room] .office-context-bar [data-work-scope] { overflow:hidden; min-width:66px }
 @media (min-width:761px) {
   dialog.office-modal:has(.ops-panel) { scroll-padding-bottom:86px }

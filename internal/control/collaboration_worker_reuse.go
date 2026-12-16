@@ -69,7 +69,7 @@ func previousCollaborationWorker(run *collaborationRun, task collaborationTaskSp
 }
 
 func (s *Server) suggestCollaborationWorkerThreadsLocked(run *collaborationRun, proposed []collaborationTask) {
-	if len(collaborationPreviousWorkers(run)) == 0 {
+	if run.SingleAgent || len(collaborationPreviousWorkers(run)) == 0 {
 		return
 	}
 	used := map[string]bool{threadKey(run.coordinatorScope().DeviceID, run.ThreadID): true}

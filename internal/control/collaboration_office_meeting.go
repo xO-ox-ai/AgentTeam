@@ -91,6 +91,9 @@ const discussionRule = "This is a discussion only. Do not execute the proposed w
 func (run *collaborationRun) meetingPrompt(task *collaborationTask) string {
 	meeting := run.currentMeeting()
 	common := discussionRule + fmt.Sprintf("You are %s. Role: %s\nOffice context: %s\nAgenda: %s\n", task.Title, run.officeProfile(task.ProfileID).Prompt, run.officeContext(), run.Goal)
+	if run.sharedRoles() {
+		common += "Shared discussion. Earlier statements and votes are visible. Give only your assigned role's position, grounded in the evidence. Do not cast a vote on behalf of another participant.\n"
+	}
 	if meeting.Kind == "claim" {
 		return common + `The boss invites volunteers. Based on your role and capability, state if you can take ownership, the next step and any blockers. No work starts until the owner confirms. Return only JSON {"choice":"volunteer" or "pass","reason":"brief explanation"}.`
 	}

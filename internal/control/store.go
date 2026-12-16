@@ -106,6 +106,7 @@ type Request struct {
 	PayloadHash     string    `json:"payload_hash"`
 }
 type diskState struct {
+	Connections                 map[string]map[string]string         `json:"connections,omitempty"`
 	OfficeLibraries             map[string][]officeFolio             `json:"office_libraries,omitempty"`
 	OfficePools                 map[string]officePool                `json:"office_pools,omitempty"`
 	CLIReplies                  map[string]terminalCLIReply          `json:"cli_replies,omitempty"`
@@ -281,6 +282,7 @@ func (s *Store) saveLocked() error {
 	// Marshal a separate disk view so hashes never leak through HTTP device responses.
 	view := diskState{HistoryHashes: s.data.HistoryHashes, Version: 1, Devices: map[string]*Device{}, Threads: s.data.Threads, Requests: s.data.Requests, Sessions: s.data.Sessions, HiddenThreads: s.data.HiddenThreads}
 	view.Accounts = s.data.Accounts
+	view.Connections = s.data.Connections
 	view.FixedTeams, view.SelectedTeams = s.data.FixedTeams, s.data.SelectedTeams
 	view.AccountRoles = s.data.AccountRoles
 	view.CatalogPreferences = s.data.CatalogPreferences

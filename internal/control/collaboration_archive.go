@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -115,6 +116,10 @@ func (s *Server) archiveCollaborationOutput(ctx context.Context, job collaborati
 	_, refs := assistantArtifactRefs(result.Text)
 	for _, ref := range append(refs, reportedOutputRefs(result.Text)...) {
 		source := ref.Path
+		if ref.InlineChart && path.Base(source) == source {
+			// A bare chart filename belongs to the thread directory, never to the project cwd.
+			continue
+		}
 		if !strings.HasPrefix(source, "/") && !windowsVisualizationPath.MatchString(source) {
 			if thread, ok := s.thread(job.Principal.Group, d.ID, result.ThreadID); ok && thread.CWD != "" {
 				source = resolveReportedPath(source, thread.CWD)

@@ -1,6 +1,6 @@
 import { tr, language } from "./i18n.js";
 import { requestID } from "./browser.js";
-import { roomScope, seatScope, inScope } from "./collaboration-scope.js";
+import { roomScope, seatScope, inScope, sameScope } from "./collaboration-scope.js";
 
 const t = key => tr("ops." + key);
 const date = new Intl.DateTimeFormat(language,{dateStyle:"medium"});
@@ -84,7 +84,69 @@ export function handoverOptions(room,member) {
   return rows.reverse();
 }
 
-export function mountOfficeOperations({getRoom,dialog,esc,save,scopeLabel,getDraft,deviceFor,refresh,api,hire,chooseLocation,toast,statuses,onMeeting}) {
+// Persist only an account-scoped archive key and read time, never file titles or text.
+export function libraryActivity({load,display,now=Date.now}) {
+  const readTimes=new Map();
+  let current;
+  const key=folder=>"agentteam.office.read.records."+folder;
+  function seen(folder) {
+    const memory=readTimes.get(folder)||0;
+    try {return Math.max(memory,Number(localStorage.getItem(key(folder))) || 0);}
+    catch {return memory;}
+  }
+  function paint() {
+    const view=current?.view;
+    display(!!view && view.latest_ms>seen(view.folder));
+  }
+  function sync(room,selected,available) {
+    if (!room || room.visiting || room.loan) {
+      if (current) { current=undefined; paint(); }
+      return;
+    }
+    const scope=selected || roomScope(room);
+    const id=JSON.stringify([room.id,scope.device_id,scope.project_id || ""]);
+    if (current?.id!==id) {
+      current={id,room:room.id,scope,next:0};
+      paint();
+    }
+    const check=current;
+    if (!available || check.pending || check.next>now()) return;
+    check.pending=true;
+    check.next=now()+45000;
+    const revision=check.view;
+    void load(room,scope).then(view=>{
+      if (current!==check || check.view!==revision) return;
+      check.view=view;
+      paint();
+    }).catch(()=>{}).finally(()=>{check.pending=false;});
+  }
+  return {
+    sync,paint,
+    readLibrary(room,scope,view) {
+      if (!view?.folder || room.visiting || room.loan) return;
+      if (Number.isFinite(view.latest_ms) && view.latest_ms>seen(view.folder)) {
+        readTimes.set(view.folder,view.latest_ms);
+        try {localStorage.setItem(key(view.folder),String(view.latest_ms));} catch { /* Session fallback. */ }
+      }
+      if (current?.room===room.id && sameScope(scope,current.scope)) {
+        current.view={folder:view.folder,latest_ms:view.latest_ms};
+      }
+      paint();
+    },
+    reset(){current=undefined;readTimes.clear();paint();},
+  };
+}
+export function mountOfficeOperations({getRoom,dialog,esc,save,scopeLabel,getDraft,deviceFor,refresh,api,hire,chooseLocation,toast,statuses,onMeeting,displayActivity}) {
+  const activity=libraryActivity({
+    display:displayActivity,
+    load:(room,scope)=>api(libraryPath(room),{method:"POST",body:{action:"activity",scope}}),
+  });
+  function syncActivity() {
+    const room=getRoom();
+    const selected=room && getDraft()?.scope;
+    const pc=room && deviceFor((selected || roomScope(room)).device_id);
+    activity.sync(room,selected,!document.hidden && !!pc);
+  }
   const close = form => form.closest("dialog")?.close();
   const warn = (form,text) => {form.querySelector("[role=alert]").textContent=text;};
   const offline = (room,id) => deviceFor(seatScope(room,id).device_id)?.online===false;
@@ -121,6 +183,7 @@ export function mountOfficeOperations({getRoom,dialog,esc,save,scopeLabel,getDra
       <div class="ops-grid">${ids.map(id=>`<label><input type="checkbox" name="seats" value="${esc(id)}" checked><span>${nameFor(room,id,esc)}<small>${esc(scopeLabel(seatScope(room,id)))}</small></span></label>`).join("")}</div>
       ${!enough?info(t("needSeats"))+`<button class="secondary" type="button" data-add-staff>＋ ${tr("office.add")}</button>`:""}
       ${info(t(claim?"claimHint":"meetHint"))}
+      ${room.single_agent ? info(tr("connections.meeting")) : ""}
       ${scope?info(esc(scopeLabel(scope))):""}
       <small data-turn-count></small></div>`,enough?t(claim?"invite":"startMeeting"):null);
     invite(form);
@@ -278,6 +341,7 @@ export function mountOfficeOperations({getRoom,dialog,esc,save,scopeLabel,getDra
     };
     function paint() {
       if (!view) return;
+      if (valid()) activity.readLibrary(room,scope,view);
       const q=form.elements.keywords.value.trim().normalize("NFKC").toLowerCase();
       const pinned=item=>view.pinned.includes(item.id);
       const items=view.items.filter(item=>(item.title+" "+t(item.kind)).normalize("NFKC").toLowerCase().includes(q))
@@ -341,5 +405,5 @@ export function mountOfficeOperations({getRoom,dialog,esc,save,scopeLabel,getDra
       finally {delete form.dataset.saving;}
     };
   }
-  return {meeting,library,writeNote,handover,desk};
+  return {meeting,library,writeNote,handover,desk,syncActivity,activity};
 }

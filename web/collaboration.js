@@ -1,5 +1,6 @@
 import { catalogBar, bindCatalog, preferenceActions, bindPreferences, favoritesFirst, previewSteps, matchesCatalog } from "./collaboration-catalog.js";
 import { requestID } from "./browser.js";
+import { createConnectionChooser, selectedConnections, openConnectionLibrary } from "./connection-library.js";
 import { tr } from "./i18n.js";
 
 import { attachCollaborationPixels, collaborationRoomStyle, collaborationPersonName, paintCollaborationPortrait } from "./collaboration-pixels.js";
@@ -191,11 +192,12 @@ function renderDeliverable(item) {
   if (preview && video) media = `<video src="${escapeHTML(preview)}" aria-label="${escapeHTML(name)}" controls playsinline preload="none"></video>`;
   const open = preview && image ? `<a href="${escapeHTML(preview)}" target="_blank" rel="noopener">${tr("collaboration.fbae1674bb")}</a>` : "";
   const save = download ? `<a href="${escapeHTML(download)}" download="${escapeHTML(name)}">${tr("app.4673a23061")}</a>` : "";
+  const chart = download && /\.html$/i.test(name) ? `<button type="button" class="text-button" aria-haspopup="dialog" data-chart-href="${escapeHTML(download)}" data-chart-name="${escapeHTML(name)}">${tr("chart.preview")}</button>` : "";
   return `<h3 class="collaboration-deliverable-title">${escapeHTML(name)}</h3>
     <span class="fine collaboration-deliverable-meta">${metadata}</span>
     ${media ? `<div class="collaboration-deliverable-preview">${media}</div>` : ""}
     ${plainText ? `<div class="collaboration-deliverable-text">${escapeHTML(plainText)}</div>` : ""}
-    ${open || save ? `<div class="collaboration-deliverable-actions">${open}${save}</div>` : ""}`;
+    ${open || save ? `<div class="collaboration-deliverable-actions">${open}${chart}${save}</div>` : ""}`;
 }
 
 const summaryGroups = [
@@ -539,7 +541,7 @@ export function mountCollaboration({
     root.querySelector(".exchange-visit-head").hidden = !visiting;
     createButton.disabled = !loaded;
     const runOptions = runs.length
-      ? runs.map((run) => option(run.id, run.title, activeRun)).join("")
+      ? runs.map((run) => option(run.id, run.title + (run.single_agent ? " · " + tr("connections.single") : ""), activeRun)).join("")
       : option("", loaded ? tr("collaboration.580f0d793d") : tr("collaboration.f020e4630a"), "");
     if (runList.dataset.options !== runOptions) {
       runList.innerHTML = runOptions;
@@ -754,6 +756,7 @@ export function mountCollaboration({
     const canContinue = !task && run.status === "completed" && !!run.thread_id;
     chat.show({
       id: assignment.thread_id,
+      sharedProfiles: run.single_agent ? run.role_profiles || {} : null,
       device_id: assignment.device_id,
       kind: device?.kind,
       project_id: assignment.project_id,
@@ -887,7 +890,7 @@ export function mountCollaboration({
     const inventory = new Map();
     const coordinator = { ...run, id: "", status: run.coordinator_status || run.status };
     for (const { id, device_id, thread_id, status } of [coordinator, ...(run.tasks || [])]) {
-      if (status !== "completed" || !thread_id) continue;
+      if (run.single_agent || status !== "completed" || !thread_id) continue;
       if (!inventory.has(device_id)) {
         const device = deviceFor(device_id);
         inventory.set(device_id, device && deviceReady(device) ? getThreads(device) : []);
@@ -1475,7 +1478,7 @@ export function mountCollaboration({
     const device = deviceFor(task.device_id);
     const planned = preparing && task.role !== "coordinator";
     const existingThread = planned && device && task.thread_id ? getThreads(device).find(({ id }) => id === task.thread_id) : null;
-    const session = task.thread_id ? (existingThread?.title || tr("collaboration.15646b1ce7")) + tr("collaboration.db3f8877ce") : tr("collaboration.ea0093b8aa");
+    const session = current()?.single_agent && !task.blind && !task.assistant_cli ? tr("connections.shared") : task.thread_id ? (existingThread?.title || tr("collaboration.15646b1ce7")) + tr("collaboration.db3f8877ce") : tr("collaboration.ea0093b8aa");
     const project = device ? getProjects(device).find((item) => item.id === task.project_id) : undefined;
     const hasThread = device && task.thread_id && typeof openThread === "function" &&
       (!preparing || (task.role === "coordinator" && task.status === "approval"));
@@ -2658,7 +2661,8 @@ export function mountCollaboration({
     editor("edit-role", t?.builtin ? tr("collaboration.38d43b165d") : t ? tr("collaboration.05caf15749") : tr("collaboration.e30a0989d0"), `
       <label>${tr("collaboration.bf07daf3d4")}<select name="role" ${t ? "disabled" : ""}>${[...roleLabels].map(([key,label]) => option(key,label,t?.role || "custom")).join("")}</select></label>
       <label>${t?.builtin ? tr("collaboration.f7816a356d") : tr("collaboration.519006fe53")}<input name="name" required maxlength="80" value="${escapeHTML(p?.name)}"></label>
-      <label>${tr("collaboration.420e5f407c")}<textarea name="prompt" rows="8" required>${escapeHTML(p?.prompt)}</textarea></label>
+      <label>${tr("collaboration.420e5f407c")}<textarea name="prompt" rows="8" required aria-describedby="role-selection-help">${escapeHTML(p?.prompt)}</textarea></label>
+      <p class="fine" id="role-selection-help">${tr("collaboration.roleSelectionHelp")}</p>
       ${trialPicker()}
       <p class="fine">${tr("collaboration.1006b667d0")}</p>`, tr("collaboration.3c652be5cb"));
     dialog.querySelector("form").dataset.profileId = t?.id || "";
@@ -2805,12 +2809,18 @@ export function mountCollaboration({
       </div>
       <label>${tr("collaboration.99ea8470fa")}<input name="title" required maxlength="80" value="${escapeHTML(saved?.title)}" placeholder="${tr("collaboration.b8a882abac")}"></label>
       <p class="fine" data-office-intro hidden>${tr("office.intro")}</p>
+      <section class="connection-mode"><label class="template-owner-filter">
+        <input type="checkbox" name="single_agent" ${saved?.single_agent ? "checked" : ""} aria-describedby="single-agent-hint">${tr("connections.single")}
+      </label><p class="fine" id="single-agent-hint">${tr("connections.singleHint")}</p></section>
+      <details class="connection-chooser" data-connection-chooser><summary>${tr("connections.choose")}</summary>
+        <p class="fine">${tr("connections.grantHint")}</p><div data-grants></div>
+        <button type="button" class="text-button" data-library>${tr("connections.title")} ↗</button></details>
       <section class="exchange-create"><div class="exchange-flags">
         <label><input type="checkbox" name="outsourcing" ${saved?.outsourcing===false ? "" : "checked"}> ${tr("exchange.open")}</label>
         <label><input type="checkbox" name="allow_visits" ${saved?.allow_visits ? "checked" : ""}> ${tr("exchange.allowVisits")}</label>
       </div><p class="fine" data-public-hint></p></section>
       <fieldset data-workflow-only class="workflow-create">
-      <label>${tr("collaboration.954dac7b50")}<textarea name="goal" required rows="4" maxlength="4000">${escapeHTML(saved?.goal)}</textarea></label>
+      <label>${tr("collaboration.954dac7b50")}<textarea name="goal" data-skill-goal title="${tr("skills.hint")}" required rows="4" maxlength="4000">${escapeHTML(saved?.goal)}</textarea></label>
       <label>${tr("team.eliteTeam")}<select name="team_id">${option("", tr("collaboration.491c7d1cc6"), "")}</select></label>
       <details class="catalog-find"><summary>${tr("browse.findTemplate")}</summary>${catalogBar("team")}
         <div class="catalog-choices" data-team-results></div>
@@ -2829,6 +2839,7 @@ export function mountCollaboration({
       </details>
       <p class="fine">${tr("collaboration.492a8177a8")}</p></div>`, tr("collaboration.f891827be7"));
     updateAccessHint(dialog.querySelector("form"));
+    createConnectionChooser(dialog.querySelector("form"), api, saved?.connection_ids);
     void loadCreateRoles(saved);
     if (preferOffice && !saved) {
       const field = dialog.querySelector('[name="template_id"]');
@@ -3054,7 +3065,7 @@ export function mountCollaboration({
           <label>${tr("collaboration.9474ec219e")}<select name="execution_mode">${[...executionModes].map(([value, label]) => option(value, label, task.execution_mode || "")).join("")}</select></label>
           <label>${tr("app.e2a76ef1f1")}<select name="device_id">${deviceOptions(task.device_id, true)}</select></label>
           <label>${tr("app.79f326be44")}<select name="project_id">${projectOptions(task.device_id, task.project_id)}</select></label>
-          <label>${tr("collaboration-chat.a63280253f")}<select name="thread_id">${threadOptions(task.device_id, task.project_id || "", task.thread_id)}</select></label>
+          <label ${current().single_agent ? "hidden" : ""}>${tr("collaboration-chat.a63280253f")}<select name="thread_id">${threadOptions(task.device_id, task.project_id || "", task.thread_id)}</select></label>
           ${modelField(task.device_id, task.model_selection)}
         </div>
         ${dependencyOptions ? `<fieldset class="collaboration-dependencies"><legend>${tr("collaboration.9b7fe0e62d")}</legend>${dependencyOptions}
@@ -3186,6 +3197,7 @@ export function mountCollaboration({
       if (completed) return completed;
       const task = { id: row.dataset.draftTask };
       for (const field of row.querySelectorAll("[name]:not([data-schedule-value])")) task[field.name] = field.value.trim();
+      if (current().single_agent) task.thread_id = "";
       if (!roles.has(task.role) && current().role_profiles?.[task.role]) {
         task.profile_id = task.role;
         task.role = current().role_profiles[task.profile_id].role;
@@ -3448,6 +3460,9 @@ export function mountCollaboration({
       const body = pendingCreate?.uncertain ? pendingCreate.body : Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
       const isOffice = body.template_id === "office";
       if (!pendingCreate?.uncertain) {
+        body.single_agent = form.elements.single_agent.checked;
+        const grants = selectedConnections(form);
+        if (grants.length) body.connection_ids = grants;
         body.outsourcing = form.elements.outsourcing.checked;
         body.allow_visits = body.outsourcing && form.elements.allow_visits.checked;
       }
@@ -3769,7 +3784,9 @@ export function mountCollaboration({
         }
       },error=>setFeedback(error.message));
     } else if (action === "role-settings") {
-      editor("role-settings",tr("collaboration.17fadb347f"),`<div class="team-settings-actions"><button type="button" class="secondary" data-action="pool" ${loaded ? "" : "disabled"}>${tr("collaboration.6d82233e74")}</button><button type="button" class="secondary" data-action="role-manager">${tr("collaboration.514a417583")}</button><button type="button" class="secondary" data-action="fixed-teams">${tr("collaboration.8845ebefcc")}</button></div>`);
+      editor("role-settings",tr("collaboration.17fadb347f"),`<div class="team-settings-actions"><button type="button" class="secondary" data-action="pool" ${loaded ? "" : "disabled"}>${tr("collaboration.6d82233e74")}</button><button type="button" class="secondary" data-action="role-manager">${tr("collaboration.514a417583")}</button><button type="button" class="secondary" data-action="fixed-teams">${tr("collaboration.8845ebefcc")}</button><button type="button" class="secondary" data-action="connections">${tr("connections.title")}</button></div>`);
+    } else if (action === "connections") {
+      openConnectionLibrary(api, current, updateRun);
     } else if (action === "fixed-teams") {
       await actionWithButton(button, tr("collaboration.346ff60e6c"), async current => {
         const [settings, templates] = await Promise.all([api(teamsURL), api(roleCatalogURL)]);

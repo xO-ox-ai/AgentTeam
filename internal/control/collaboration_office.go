@@ -726,7 +726,7 @@ func (s *Server) advanceOfficeLocked(run *collaborationRun) {
 		finished := o.Messages[len(run.History)].FinishedAt
 		run.History = append(slices.Clone(run.History), collaborationPhase{
 			Goal: run.Goal, CompletedAt: finished, Tasks: run.Tasks, Summary: run.Summary,
-			CoordinatorThreadID: run.ThreadID, Status: run.Status, Error: run.Error,
+			CoordinatorThreadID: run.ThreadID, AgentProjectID: run.AgentProjectID, Status: run.Status, Error: run.Error,
 		})
 		for len(run.History) < next {
 			run.History = append(run.History, collaborationPhase{Status: "canceled", CompletedAt: finished})

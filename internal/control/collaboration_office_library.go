@@ -35,10 +35,11 @@ type officeLibraryInput struct {
 	Kind   string      `json:"kind"`
 }
 type officeLibraryView struct {
-	Items  []officeFolio `json:"items"`
-	Pinned []string      `json:"pinned"`
-	Folder string        `json:"folder"`
-	Text   string        `json:"text,omitempty"`
+	Items    []officeFolio `json:"items"`
+	Pinned   []string      `json:"pinned"`
+	Folder   string        `json:"folder"`
+	Text     string        `json:"text,omitempty"`
+	LatestMS int64         `json:"latest_ms"`
 }
 
 const (
@@ -151,9 +152,18 @@ func folioIndex(list []officeFolio, id string) int {
 	return slices.IndexFunc(list, func(f officeFolio) bool { return f.ID == id })
 }
 
+func latestFolioMS(files []officeFolio) int64 {
+	var latest int64
+	for _, file := range files {
+		latest = max(latest, file.Created.UnixMilli())
+	}
+	return latest
+}
+
 func (s *Server) libraryViewLocked(run *collaborationRun, scope officeScope) officeLibraryView {
 	key := folioFolder(run.Group, scope)
 	v := officeLibraryView{Folder: key, Items: append([]officeFolio{}, s.store.data.OfficeLibraries[key]...), Pinned: []string{}}
+	v.LatestMS = latestFolioMS(v.Items)
 	for _, f := range run.Office.Pins {
 		if f.Scope == scope {
 			v.Pinned = append(v.Pinned, f.ID)
@@ -185,7 +195,7 @@ func (s *Server) officeLibrary(w http.ResponseWriter, r *http.Request, session b
 		return
 	}
 	key := folioFolder(session.Group, in.Scope)
-	if in.Action != "list" && in.Action != "read" {
+	if in.Action != "list" && in.Action != "read" && in.Action != "activity" {
 		if _, busy := s.filing.LoadOrStore(key, true); busy {
 			fail(w, 409, folioBusy)
 			return
@@ -205,6 +215,12 @@ func (s *Server) officeLibrary(w http.ResponseWriter, r *http.Request, session b
 		return
 	}
 	files := s.store.data.OfficeLibraries[key]
+	// Check the same owner and scope as a list request. Do not wake the PC,
+	// reserve a write or transmit titles and text just to paint an unread dot.
+	if in.Action == "activity" {
+		writeJSON(w, 200, map[string]any{"folder": key, "latest_ms": latestFolioMS(files)})
+		return
+	}
 	view := s.libraryViewLocked(run, in.Scope)
 	if in.Action == "list" {
 		writeJSON(w, 200, view)

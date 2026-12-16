@@ -48,6 +48,9 @@ func (run *collaborationRun) officeRoster(briefs bool) string {
 		seat := member{ID: id, Name: p.Name}
 		if briefs {
 			seat.Brief = trimCollaborationText(p.Prompt, 500)
+			if run.SingleAgent {
+				seat.Brief = p.routingBrief()
+			}
 		}
 		roster = append(roster, seat)
 	}
