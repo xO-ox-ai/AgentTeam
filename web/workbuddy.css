@@ -1,35 +1,113 @@
-/* WorkBuddy has its own authorisation and conversation, separate from CLI pairing. */
+/* The assistant keeps its own inbox and a separate web authorization flow. */
 #wb-open, .wb-side {
   display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%;
-  border-radius:10px; text-align:left; padding:12px 14px; color:var(--text,#eaf1ef);
-  border:1px solid var(--border); background:#1c2429; min-width:0;
+  border-radius:10px; text-align:left; padding:12px 14px; color:#eaf1ef;
+  border:1px solid #415246; background:#22302a; min-width:0;
 }
 #wb-open { margin:12px 0 6px; flex-wrap:wrap }
-#wb-open:hover, .wb-side:hover { background:#253236; border-color:#536765 }
-#wb-open small { color:#bac7c9; font-size:13px }
+#wb-open:hover, .wb-side:hover { background:#25382f; border-color:#83aa74 }
+#wb-open small { color:#c3d7cc; font-size:13px }
 #wb-open small span { margin-left:5px; color:var(--accent) }
 .wb-side { flex:none; margin:-18px 0 18px; padding:10px 12px; font-size:13px }
 .wb-side i { width:7px; height:7px; border-radius:50%; background:#87949b; flex:none }
 .wb-side[data-online] i { background:var(--accent) }
-#workbuddy-dialog { width:min(552px,calc(100vw - 22px)); max-height:90dvh; overflow:auto; padding:22px; color:#e2ebed; background:#161f24; border:1px solid #38444c; border-radius:18px }
-#workbuddy-dialog::backdrop { background:#04080aab; backdrop-filter:blur(2px) }
-#workbuddy-dialog header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin:0 0 12px }
-#workbuddy-dialog :is(h2,h3,p) { margin:0; overflow-wrap:anywhere }
-#workbuddy-dialog h2 { font-size:21px; margin-bottom:6px }
-#workbuddy-dialog h3 { display:flex; align-items:center; gap:8px; font-size:15px }
-#workbuddy-dialog h3 span { background:#2a3936; border:1px solid #495849; color:var(--accent); display:grid; place-items:center; width:23px; height:23px; border-radius:50%; font-size:12px }
-#workbuddy-dialog p { line-height:1.6; margin:8px 0; color:#b4c3cc; font-size:14px }
-#workbuddy-dialog .fine { font-size:13px; color:#a7b7bf }
-#wb-status { font-size:13px; color:var(--accent) }
-#workbuddy-dialog #wb-alert { padding:9px 12px; color:#fbd499; background:#362e23; border-radius:8px; font-size:13px }
-#workbuddy-dialog :is(form,label) { display:grid; gap:8px; min-width:0 }
-#workbuddy-dialog label { font-size:13px; color:#b4c3cc }
-#workbuddy-dialog section { padding-top:13px; border-top:1px solid #344146 }
-#workbuddy-dialog a { color:#b8e797; text-underline-offset:3px }
-#wb-scopes { display:block; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; color:#c1d4e7; margin:9px 0 13px }
-#wb-copy { margin-top:6px }
-#wb-personal .wb-keys { display:grid; grid-template-columns:1fr 1fr; gap:10px }
-#workbuddy-dialog :is(input,textarea) { display:block; width:100%; margin:0; min-width:0; resize:vertical; font:inherit; color:#e2ebed; border:1px solid #435158; border-radius:8px; background:#10181c; padding:10px }
+
+#workbuddy-dialog {
+  --inset:28px; --line:#343f43; --dim:#a5b6be; --ink:#edf5f5;
+  width:min(564px,calc(100vw - 24px)); max-height:92vh; max-height:92dvh;
+  padding:0; border:1px solid #394549; border-radius:22px;
+  background:#171f24; color:var(--ink); font-size:14px; overflow:auto;
+  box-shadow:0 24px 80px #0008; color-scheme:dark; overscroll-behavior:contain;
+}
+#workbuddy-dialog[open] { display:flex; flex-direction:column }
+#workbuddy-dialog::backdrop { background:#03090cc7; backdrop-filter:blur(5px) }
+#workbuddy-dialog [hidden], .wb-side[hidden] { display:none }
+#workbuddy-dialog :is(h2,h3,h4,p) { margin:0; overflow-wrap:anywhere }
+#workbuddy-dialog :is(button,a,input,textarea,summary):focus-visible { outline:2px solid var(--accent); outline-offset:3px }
+#workbuddy-dialog button:disabled { cursor:default }
+#workbuddy-dialog :is(.primary,.secondary) {
+  display:inline-flex; justify-content:center; align-items:center;
+  font-size:14px; min-height:42px; padding:10px 17px; border-radius:10px; line-height:1.35;
+  text-align:center; transition:background-color .15s;
+}
+#workbuddy-dialog .primary { color:#1b2a13; font-weight:650 }
+#workbuddy-dialog .secondary { border-color:#425057; color:#d6e3e5; background:#252f35 }
+#workbuddy-dialog .secondary:hover { background:#333f46 }
+#workbuddy-dialog p { line-height:1.7; margin-top:10px; color:#bbcbd1; font-size:14px }
+#workbuddy-dialog .fine { font-size:13px; color:var(--dim); line-height:1.55 }
+#workbuddy-dialog a:not(.primary,#wb-tile), #workbuddy-dialog .wb-link { color:#bce997; text-underline-offset:3px }
+#workbuddy-dialog .wb-link { background:none; padding:0; min-height:36px; font-size:13px }
+#workbuddy-dialog a:not(.primary,#wb-tile):hover, #workbuddy-dialog .wb-link:hover { text-decoration:underline }
+#workbuddy-dialog svg:not(.wb-hero) { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+.wb-heading { flex:none; display:flex; align-items:center; gap:10px; padding:20px var(--inset) 18px }
+.wb-heading > div { flex:auto; min-width:0 }
+#workbuddy-dialog .wb-heading .wb-link-icon { width:32px; height:32px; color:var(--accent); background:#2b3b30; padding:5px; border-radius:10px; flex:none }
+#workbuddy-dialog h2 { font-size:17px; font-weight:620; line-height:1.4 }
+#wb-close { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:50%; margin-right:-8px; color:#b4c2c8 }
+#wb-close:hover { background:#303a40; color:#fff }
+#wb-count { color:var(--dim); font-size:13px; letter-spacing:1px; white-space:nowrap; font-variant-numeric:tabular-nums }
+#wb-status { display:block; margin-top:4px; font-size:13px; color:var(--accent) }
+#wb-progress { display:flex; flex:none; padding:16px 12px; margin:0; background:#121a1f; border-block:1px solid #2d383e; list-style:none }
+#wb-progress li { flex:1; display:grid; place-items:center; position:relative; gap:6px; font-size:12px; line-height:1.35; color:#99abb6 }
+#wb-progress li:not(:first-child)::before { content:""; position:absolute; height:1px; top:13px; left:calc(-50% + 21px); right:calc(50% + 21px); background:#3a4950 }
+#wb-progress li:is([data-done],[aria-current]) { color:var(--accent) }
+#wb-progress li:is([data-done],[aria-current])::before { background:#729264 }
+#wb-progress span { display:grid; place-items:center; width:26px; height:26px; font-weight:650; border-radius:50%; font-size:13px; background:#202a30; border:1px solid #414e54 }
+#wb-progress li[data-done] span { border-color:#608853; background:#26352c }
+#wb-progress li[aria-current] { font-weight:650 }
+#wb-progress li[aria-current] span { background:var(--accent); color:#16270e; border-color:transparent; box-shadow:0 0 0 4px #a4e48012 }
+#workbuddy-dialog #wb-alert { flex:none; margin:12px var(--inset) 0; padding:10px 13px; color:#f8d79e; background:#382f24; border-radius:10px; font-size:13px }
+#wb-retry { margin:18px var(--inset); align-self:flex-start }
+#workbuddy-dialog #wb-alert:not([hidden]) { margin-bottom:10px }
+#wb-setup { display:flex; flex-direction:column; min-height:0; flex:1 1 auto }
+#wb-pages { min-height:0; overflow:auto; overscroll-behavior:contain; padding:24px var(--inset); scrollbar-width:thin }
+#wb-pages section { min-width:0 }
+#wb-pages h3 { font-size:21px; font-weight:650; line-height:1.4; letter-spacing:-.25px; outline:none }
+#wb-pages h4, #wb-pages label { font-size:14px; font-weight:600; color:#ebf3f4; line-height:1.55 }
+#wb-pages label { display:block; margin:0 0 7px }
+#wb-pages label small { margin-left:5px; font-weight:400; color:var(--dim); font-size:12px }
+#wb-pages .wb-center { text-align:center; padding:0 8px }
+#wb-pages .wb-center p { max-width:390px; margin-inline:auto; text-wrap:balance }
+#wb-pages .wb-caption { font-size:13px; color:var(--dim); margin-top:14px }
+.wb-hero { width:min(100%,288px); height:auto; display:block; margin:-10px auto 12px }
+#wb-alternatives { display:flex; flex-wrap:wrap; gap:0 22px; justify-content:center; margin-top:6px }
+.wb-footer { display:flex; flex:none; gap:12px; padding:16px var(--inset) 20px; border-top:1px solid var(--line); background:#182126 }
+.wb-footer .primary { flex:1 }
+.wb-footer .secondary { flex:none }
+.wb-map, .wb-field { margin-top:18px; padding:16px; background:#11191e; border:1px solid #324047; border-radius:14px }
+.wb-map-title { display:flex; justify-content:space-between; align-items:center; color:#cedbdf; margin-bottom:12px; font-size:13px }
+.wb-map-title small { color:var(--dim); font-size:12px }
+.wb-tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px }
+.wb-tiles > * { border:1px solid #37444c; background:#1c252b; border-radius:10px; padding:15px 1px; display:grid; gap:10px; place-items:center; color:#99a9b2; font-size:13px; text-align:center }
+#wb-tile { color:var(--accent); font-weight:650; border:1.5px solid var(--accent); background:#29392d; box-shadow:0 0 0 3px #b3f78610 }
+#wb-tile:hover { background:#354a39 }
+#workbuddy-dialog .wb-hint { font-size:13px; padding:10px 14px; margin-top:16px; background:#222f32; color:#c5d8db; border-radius:10px; line-height:1.6 }
+#wb-skip-portal, #wb-copy-note, .wb-docs { display:inline-flex; align-items:center; font-size:13px; margin-top:10px; min-height:32px }
+.wb-permissions { list-style:none; padding:0; margin:10px 0 0; display:grid; gap:8px }
+.wb-permissions li { display:flex; align-items:baseline; gap:9px; font-size:14px; line-height:1.55; color:#d2dee1 }
+.wb-permissions li::before { content:"✓"; font-weight:650; font-size:13px; color:var(--accent); flex:none }
+#wb-technical { margin-top:12px; font-size:13px; color:var(--dim) }
+#wb-technical summary { cursor:pointer; width:fit-content }
+#wb-scopes { display:block; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; color:#c1d4e7; margin-top:10px; line-height:1.55 }
+#workbuddy-dialog :is(input,textarea) { display:block; width:100%; margin:0; min-width:0; resize:vertical; font:inherit; line-height:1.55; color:#e2ebed; border:1px solid #435158; border-radius:9px; background:#10181c; padding:10px 12px }
+.wb-copy-row { display:flex; min-width:0; align-items:center; gap:8px }
+.wb-copy-row button { flex:none }
+#workbuddy-dialog #wb-callback { field-sizing:content; min-height:42px; max-height:120px; resize:none; font-size:13px; overflow-wrap:anywhere; word-break:break-all; padding:8px 10px; border-color:#38454d; background:#1c262d }
+#workbuddy-dialog #wb-note { margin-top:16px; font-size:13px; color:#c3d4d9; height:168px }
+#wb-personal label { margin-top:16px }
+#wb-result-icon { display:grid; place-items:center; border-radius:50%; width:72px; height:72px; margin:22px auto; background:#283d31; color:#c1f29d }
+#workbuddy-dialog #wb-result-icon svg { width:40px; height:40px; stroke-width:2.25 }
+#wb-result-icon:not([data-mode=ready]) #wb-ok-path, #wb-result-icon[data-mode=ready] #wb-warn-path { display:none }
+#wb-result-icon:is([data-mode=offline],[data-mode=error]) { background:#433626; color:#ffd089 }
+#wb-result-icon[data-mode=checking] svg { display:none }
+#wb-result-icon[data-mode=checking]::before { content:""; width:32px; height:32px; border:3px solid #577855; border-top-color:var(--accent); border-radius:50%; animation:wb-spin .85s linear infinite }
+#wb-test { min-height:204px }
+@keyframes wb-spin { to { transform:rotate(360deg) } }
+@media (prefers-reduced-motion:reduce) { #wb-result-icon[data-mode=checking]::before { animation:none } }
+#wb-connected { padding:0 var(--inset) var(--inset) }
+#wb-connected h3 { font-size:15px }
+#wb-compose { display:grid; gap:10px }
+#wb-compose label { display:grid; gap:8px; font-size:13px; color:#b4c3cc }
 #workbuddy-dialog .wb-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; justify-content:space-between; margin:12px 0 8px }
 #wb-unlink { color:#e7aaa6; margin-left:auto }
 #wb-history { max-height:38dvh; overflow:auto; display:grid; gap:7px; margin:6px 0 16px }
@@ -37,10 +115,34 @@
 #wb-history article[data-user] { background:#24322c }
 #wb-history small { display:block; margin-bottom:4px; color:#9db3ba }
 #wb-send { justify-self:end }
-#workbuddy-dialog [hidden], .wb-side[hidden] { display:none }
-@media (max-width:520px) {
-  #workbuddy-dialog { padding:16px; max-height:94dvh }
-  #wb-personal .wb-keys { grid-template-columns:1fr }
-  #wb-open { padding:10px }
+@media (max-width:520px), (max-height:680px) {
+  #workbuddy-dialog { --inset:18px; max-height:95dvh; border-radius:17px }
+  .wb-heading { padding-block:12px }
+  #wb-progress { padding:13px 6px }
+  #wb-progress li { font-size:11px }
+  #wb-pages { padding:18px var(--inset) }
+  #wb-pages .wb-center { padding:0 }
+  #wb-pages h3 { font-size:19px }
+  .wb-footer { padding-block:13px; gap:8px }
+  #workbuddy-dialog :is(.secondary,.primary) { font-size:13px; padding-inline:12px }
+  #workbuddy-dialog :is(input,textarea) { font-size:16px }
+  .wb-field, .wb-map { margin-top:12px; padding:12px }
+  .wb-tiles { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .wb-tiles > * { padding:10px 3px; gap:5px }
+  .wb-hero { width:222px }
+  #workbuddy-dialog #wb-callback { padding:8px; min-height:60px }
+  #workbuddy-dialog .wb-copy-row button { font-size:12px; padding-inline:10px }
+  #wb-alternatives { gap:0 14px }
   #workbuddy-dialog .wb-actions button { font-size:13px }
+  #wb-open { padding:10px }
+}
+@media (max-width:360px) {
+  #workbuddy-dialog .wb-heading .wb-link-icon { display:none }
+  @supports not (field-sizing:content) { #workbuddy-dialog #wb-callback { min-height:80px } }
+  #wb-pages .wb-field { padding:10px }
+}
+@media (max-height:490px) {
+  #wb-progress { padding:8px 4px }
+  #wb-progress span, #wb-progress li::before, .wb-hero { display:none }
+  #workbuddy-dialog #wb-alert { max-height:60px; overflow:auto }
 }

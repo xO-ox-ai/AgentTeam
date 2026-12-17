@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const Version = "0.2.18"
+const Version = "0.2.19"
 
 func (s *Server) groupAllowed(owner, target string) bool { return owner == target }
 func (s *Server) sessionData(session browserSession) map[string]any {
