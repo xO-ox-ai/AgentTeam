@@ -14,7 +14,7 @@
 
 #workbuddy-dialog {
   --inset:28px; --line:#343f43; --dim:#a5b6be; --ink:#edf5f5;
-  width:min(564px,calc(100vw - 24px)); max-height:92vh; max-height:92dvh;
+  width:min(600px,calc(100vw - 24px)); max-height:92vh; max-height:92dvh;
   padding:0; border:1px solid #394549; border-radius:22px;
   background:#171f24; color:var(--ink); font-size:14px; overflow:auto;
   box-shadow:0 24px 80px #0008; color-scheme:dark; overscroll-behavior:contain;
@@ -35,11 +35,8 @@
 #workbuddy-dialog .secondary:hover { background:#333f46 }
 #workbuddy-dialog p { line-height:1.7; margin-top:10px; color:#bbcbd1; font-size:14px }
 #workbuddy-dialog .fine { font-size:13px; color:var(--dim); line-height:1.55 }
-#workbuddy-dialog a:not(.primary,#wb-tile), #workbuddy-dialog .wb-link { color:#bce997; text-underline-offset:3px }
-#workbuddy-dialog .wb-link { background:none; padding:0; min-height:36px; font-size:13px }
-#workbuddy-dialog a:not(.primary,#wb-tile):hover, #workbuddy-dialog .wb-link:hover { text-decoration:underline }
 #workbuddy-dialog svg:not(.wb-hero) { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
-.wb-heading { flex:none; display:flex; align-items:center; gap:10px; padding:20px var(--inset) 18px }
+.wb-heading { flex:none; display:flex; align-items:center; gap:10px; padding:14px var(--inset) 12px }
 .wb-heading > div { flex:auto; min-width:0 }
 #workbuddy-dialog .wb-heading .wb-link-icon { width:32px; height:32px; color:var(--accent); background:#2b3b30; padding:5px; border-radius:10px; flex:none }
 #workbuddy-dialog h2 { font-size:17px; font-weight:620; line-height:1.4 }
@@ -47,7 +44,7 @@
 #wb-close:hover { background:#303a40; color:#fff }
 #wb-count { color:var(--dim); font-size:13px; letter-spacing:1px; white-space:nowrap; font-variant-numeric:tabular-nums }
 #wb-status { display:block; margin-top:4px; font-size:13px; color:var(--accent) }
-#wb-progress { display:flex; flex:none; padding:16px 12px; margin:0; background:#121a1f; border-block:1px solid #2d383e; list-style:none }
+#wb-progress { display:flex; flex:none; padding:12px; margin:0; background:#121a1f; border-block:1px solid #2d383e; list-style:none }
 #wb-progress li { flex:1; display:grid; place-items:center; position:relative; gap:6px; font-size:12px; line-height:1.35; color:#99abb6 }
 #wb-progress li:not(:first-child)::before { content:""; position:absolute; height:1px; top:13px; left:calc(-50% + 21px); right:calc(50% + 21px); background:#3a4950 }
 #wb-progress li:is([data-done],[aria-current]) { color:var(--accent) }
@@ -60,7 +57,7 @@
 #wb-retry { margin:18px var(--inset); align-self:flex-start }
 #workbuddy-dialog #wb-alert:not([hidden]) { margin-bottom:10px }
 #wb-setup { display:flex; flex-direction:column; min-height:0; flex:1 1 auto }
-#wb-pages { min-height:0; overflow:auto; overscroll-behavior:contain; padding:24px var(--inset); scrollbar-width:thin }
+#wb-pages { min-height:0; overflow:auto; overscroll-behavior:contain; padding:20px var(--inset); scrollbar-width:thin }
 #wb-pages section { min-width:0 }
 #wb-pages h3 { font-size:21px; font-weight:650; line-height:1.4; letter-spacing:-.25px; outline:none }
 #wb-pages h4, #wb-pages label { font-size:14px; font-weight:600; color:#ebf3f4; line-height:1.55 }
@@ -68,33 +65,42 @@
 #wb-pages label small { margin-left:5px; font-weight:400; color:var(--dim); font-size:12px }
 #wb-pages .wb-center { text-align:center; padding:0 8px }
 #wb-pages .wb-center p { max-width:390px; margin-inline:auto; text-wrap:balance }
-#wb-pages .wb-caption { font-size:13px; color:var(--dim); margin-top:14px }
 .wb-hero { width:min(100%,288px); height:auto; display:block; margin:-10px auto 12px }
-#wb-alternatives { display:flex; flex-wrap:wrap; gap:0 22px; justify-content:center; margin-top:6px }
-.wb-footer { display:flex; flex:none; gap:12px; padding:16px var(--inset) 20px; border-top:1px solid var(--line); background:#182126 }
+.wb-footer { display:flex; flex:none; gap:12px; padding:14px var(--inset) 17px; border-top:1px solid var(--line); background:#182126 }
 .wb-footer .primary { flex:1 }
 .wb-footer .secondary { flex:none }
-.wb-map, .wb-field { margin-top:18px; padding:16px; background:#11191e; border:1px solid #324047; border-radius:14px }
-.wb-map-title { display:flex; justify-content:space-between; align-items:center; color:#cedbdf; margin-bottom:12px; font-size:13px }
-.wb-map-title small { color:var(--dim); font-size:12px }
-.wb-tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px }
-.wb-tiles > * { border:1px solid #37444c; background:#1c252b; border-radius:10px; padding:15px 1px; display:grid; gap:10px; place-items:center; color:#99a9b2; font-size:13px; text-align:center }
-#wb-tile { color:var(--accent); font-weight:650; border:1.5px solid var(--accent); background:#29392d; box-shadow:0 0 0 3px #b3f78610 }
-#wb-tile:hover { background:#354a39 }
-#workbuddy-dialog .wb-hint { font-size:13px; padding:10px 14px; margin-top:16px; background:#222f32; color:#c5d8db; border-radius:10px; line-height:1.6 }
-#wb-skip-portal, #wb-copy-note, .wb-docs { display:inline-flex; align-items:center; font-size:13px; margin-top:10px; min-height:32px }
+.wb-field { margin-top:16px; padding:16px; background:#11191e; border:1px solid #324047; border-radius:14px }
+.wb-options { display:flex; align-items:stretch; margin:16px 0 18px; gap:4px; padding:4px; border-radius:12px; background:#10171b; border:1px solid #303d43 }
+.wb-options button { flex:1; color:#b8c8ce; border:1px solid transparent; background:none; border-radius:8px; min-height:36px; padding:6px 5px; line-height:1.45; font-size:14px }
+.wb-options button:hover { background:#202c30 }
+.wb-options button[aria-pressed=true] { color:var(--accent); border-color:#566f4c; background:#2a3b30; font-weight:650 }
+#wb-instructions .wb-direction strong { font-size:15px; font-weight:620; line-height:1.5 }
+#wb-guide p { margin-top:6px; line-height:1.55 }
+#wb-instructions .wb-field { padding:13px 16px; margin-top:13px }
+#wb-instructions label { margin-top:12px }
+.wb-visit { margin-top:14px; display:flex; flex-wrap:wrap; align-items:center; gap:3px 16px }
+#wb-instructions #wb-save-hint { margin:0; color:#b5c6cd; font-size:13px; flex:1 1 250px }
+#workbuddy-dialog #wb-platform { display:inline-flex; align-items:center; justify-content:center; background:#26382e; color:var(--accent); border:1px solid #516b50; border-radius:9px; font-size:13px; padding:8px 13px; gap:6px; min-height:40px; font-weight:600; text-decoration:none }
+#workbuddy-dialog #wb-platform:hover { background:#31473a }
+#wb-platform span { font-size:15px; font-weight:400 }
+#wb-setup:has(#wb-guide:not([hidden])) { overflow-y:auto; scrollbar-width:thin }
+#wb-setup:has(#wb-guide:not([hidden])) #wb-pages { flex:none; overflow:visible }
+#wb-copy-note { margin-top:10px }
 .wb-permissions { list-style:none; padding:0; margin:10px 0 0; display:grid; gap:8px }
 .wb-permissions li { display:flex; align-items:baseline; gap:9px; font-size:14px; line-height:1.55; color:#d2dee1 }
 .wb-permissions li::before { content:"✓"; font-weight:650; font-size:13px; color:var(--accent); flex:none }
-#wb-technical { margin-top:12px; font-size:13px; color:var(--dim) }
-#wb-technical summary { cursor:pointer; width:fit-content }
-#wb-scopes { display:block; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; color:#c1d4e7; margin-top:10px; line-height:1.55 }
+#wb-instructions .wb-permissions { gap:5px; margin-top:7px }
+#wb-instructions .wb-permissions span { display:flex; flex:1; justify-content:space-between; gap:1px 8px; flex-wrap:wrap; min-width:0; align-items:baseline; font-size:13px }
+#wb-instructions code { color:#a4b9c3; font-size:12px; overflow-wrap:anywhere }
 #workbuddy-dialog :is(input,textarea) { display:block; width:100%; margin:0; min-width:0; resize:vertical; font:inherit; line-height:1.55; color:#e2ebed; border:1px solid #435158; border-radius:9px; background:#10181c; padding:10px 12px }
 .wb-copy-row { display:flex; min-width:0; align-items:center; gap:8px }
 .wb-copy-row button { flex:none }
 #workbuddy-dialog #wb-callback { field-sizing:content; min-height:42px; max-height:120px; resize:none; font-size:13px; overflow-wrap:anywhere; word-break:break-all; padding:8px 10px; border-color:#38454d; background:#1c262d }
 #workbuddy-dialog #wb-note { margin-top:16px; font-size:13px; color:#c3d4d9; height:168px }
-#wb-personal label { margin-top:16px }
+#wb-personal label { display:flex; align-items:baseline; margin-top:16px; flex-wrap:wrap }
+#wb-personal label span { margin-left:auto; color:#b9ccba; font-size:12px; font-weight:500 }
+#workbuddy-dialog #wb-personal .wb-error { color:#ffc499; margin-top:5px; font-size:13px }
+#workbuddy-dialog input[aria-invalid=true] { border-color:#de9469 }
 #wb-result-icon { display:grid; place-items:center; border-radius:50%; width:72px; height:72px; margin:22px auto; background:#283d31; color:#c1f29d }
 #workbuddy-dialog #wb-result-icon svg { width:40px; height:40px; stroke-width:2.25 }
 #wb-result-icon:not([data-mode=ready]) #wb-ok-path, #wb-result-icon[data-mode=ready] #wb-warn-path { display:none }
@@ -117,22 +123,33 @@
 #wb-send { justify-self:end }
 @media (max-width:520px), (max-height:680px) {
   #workbuddy-dialog { --inset:18px; max-height:95dvh; border-radius:17px }
-  .wb-heading { padding-block:12px }
-  #wb-progress { padding:13px 6px }
-  #wb-progress li { font-size:11px }
-  #wb-pages { padding:18px var(--inset) }
+  .wb-heading { padding-block:8px }
+  #wb-progress { padding:10px 6px }
+  #wb-progress li { display:flex; justify-content:center; font-size:12px; gap:6px }
+  #wb-progress li:not(:first-child)::before { top:25%; left:0; width:1px; height:50%; background:#395149 }
+  #wb-progress span { width:21px; height:21px; font-size:12px }
+  #wb-pages { padding:14px var(--inset) }
+  #wb-guide p { font-size:13px; line-height:1.45 }
+  #wb-setup .wb-visit { margin-top:10px; gap:8px }
+  #wb-instructions #wb-save-hint { font-size:13px }
+  #workbuddy-dialog #wb-platform { width:100%; padding-block:7px }
+  #wb-instructions .wb-permissions { gap:4px }
+  #wb-instructions .wb-direction strong { font-size:14px }
+  #wb-instructions .wb-field { margin-top:10px; padding:10px 12px }
+  #wb-instructions label { margin:10px 0 5px }
   #wb-pages .wb-center { padding:0 }
   #wb-pages h3 { font-size:19px }
-  .wb-footer { padding-block:13px; gap:8px }
+  .wb-footer { padding-block:11px; gap:8px }
   #workbuddy-dialog :is(.secondary,.primary) { font-size:13px; padding-inline:12px }
   #workbuddy-dialog :is(input,textarea) { font-size:16px }
-  .wb-field, .wb-map { margin-top:12px; padding:12px }
-  .wb-tiles { grid-template-columns:repeat(2,minmax(0,1fr)) }
-  .wb-tiles > * { padding:10px 3px; gap:5px }
+  .wb-options { margin:10px 0; padding:3px; gap:2px }
+  .wb-options button { font-size:13px; padding:6px 2px; min-height:38px }
+  .wb-field { margin-top:12px; padding:12px }
+  #wb-instructions .wb-permissions span { flex-direction:column; gap:0 }
+  #wb-instructions code { font-size:11px }
   .wb-hero { width:222px }
   #workbuddy-dialog #wb-callback { padding:8px; min-height:60px }
   #workbuddy-dialog .wb-copy-row button { font-size:12px; padding-inline:10px }
-  #wb-alternatives { gap:0 14px }
   #workbuddy-dialog .wb-actions button { font-size:13px }
   #wb-open { padding:10px }
 }
@@ -140,6 +157,8 @@
   #workbuddy-dialog .wb-heading .wb-link-icon { display:none }
   @supports not (field-sizing:content) { #workbuddy-dialog #wb-callback { min-height:80px } }
   #wb-pages .wb-field { padding:10px }
+  .wb-options button { font-size:12px }
+  #wb-progress li { gap:4px; font-size:11px }
 }
 @media (max-height:490px) {
   #wb-progress { padding:8px 4px }

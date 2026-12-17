@@ -22,7 +22,7 @@ LABEL org.opencontainers.image.title="AgentTeam" \
       org.opencontainers.image.description="Self-hosted Codex collaboration on your computers. Share one thread across roles, inspect authorized connections and revise plans with evidence." \
       org.opencontainers.image.source="https://github.com/xO-ox-ai/AgentTeam" \
       org.opencontainers.image.licenses="MIT" \
-      org.opencontainers.image.version="0.2.19"
+      org.opencontainers.image.version="0.2.20"
 COPY LICENSE THIRD_PARTY_NOTICES.txt /usr/share/licenses/agentteam/
 COPY --from=build /agentteam /usr/local/bin/agentteam
 COPY --from=build /helpers/ /opt/connect/

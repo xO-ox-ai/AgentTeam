@@ -60,7 +60,7 @@
     <div id="workspace" class="workspace" hidden>
       <aside id="sidebar" class="sidebar">
         <div class="brand"
-          ><img class="brand-mark" src="/brand/agentteam-mark.svg" alt="" width="30" height="30" />AgentTeam<span id="app-version" class="version">v0.2.19</span></div
+          ><img class="brand-mark" src="/brand/agentteam-mark.svg" alt="" width="30" height="30" />AgentTeam<span id="app-version" class="version">v0.2.20</span></div
         >
         <button id="home" class="home-link" type="button" aria-label="@@page.a27516bf47@@">
           <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z" /></svg>
@@ -264,91 +264,84 @@
       <p id="wb-alert" role="alert" hidden></p>
       <div id="wb-setup" hidden>
         <div id="wb-pages">
-          <section id="wb-welcome" class="wb-center" hidden>
-            <svg class="wb-hero" viewBox="0 0 300 130" aria-hidden="true">
-              <defs>
-                <linearGradient id="wb-screen" x2="1" y2="1"><stop stop-color="#354846"/><stop offset="1" stop-color="#1b2a31"/></linearGradient>
-                <linearGradient id="wb-glass" x2=".35" y2="1"><stop stop-color="#bef390"/><stop offset="1" stop-color="#88d8ae"/></linearGradient>
-                <radialGradient id="wb-shine"><stop stop-color="#74dca5" stop-opacity=".18"/><stop offset="1" stop-color="#74dca5" stop-opacity="0"/></radialGradient>
-              </defs>
-              <ellipse cx="151" cy="68" rx="148" ry="64" fill="url(#wb-shine)"/>
-              <g fill="none" stroke="#68ab96" stroke-opacity=".36" stroke-dasharray="2 6">
-                <path d="M43 64h39M185 94h74M63 87h38M186 33h62"/><ellipse cx="150" cy="69" rx="117" ry="47" transform="rotate(-12 150 69)"/>
-              </g>
-              <rect x="76" y="24" width="139" height="84" rx="8" fill="#142027" stroke="#8aa9a7" stroke-width="2"/>
-              <rect x="82" y="30" width="127" height="71" rx="4" fill="url(#wb-screen)"/>
-              <path d="M62 107h167q-1 7-10 7H72q-9 0-10-7Z" fill="#8ca6a8"/><path d="M130 107h31l-3 3h-25Z" fill="#354746"/>
-              <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M124 48h31q9 0 9 9v13q0 9-9 9h-18l-11 8v-8h-2q-9 0-9-9V57q0-9 9-9Z" fill="#263e3c" stroke="#9fdabc" stroke-width="2"/>
-                <path d="M130 63h.1m9.5 0h.1m9.5 0h.1" stroke="#c2f596" stroke-width="5"/>
-                <rect x="188" y="13" width="47" height="47" rx="15" fill="url(#wb-glass)" stroke="#dcffbe"/>
-                <path d="m201 36 7 7 14-15" stroke="#1e4d3f" stroke-width="4"/>
-                <path d="M57 33v12m-6-6h12m183 36v8m-4-4h8" stroke="#9dc78b" stroke-width="2"/>
-              </g>
-            </svg>
-            <h3 tabindex="-1">@@wb.prepareTitle@@</h3>
-            <p>@@wb.prepare@@</p>
-            <p class="wb-caption" id="wb-site-hint">@@wb.firstTime@@</p>
-            <div id="wb-alternatives">
-              <button type="button" class="wb-link" id="wb-ask">@@wb.team@@</button>
-              <button type="button" class="wb-link" id="wb-existing">@@wb.existing@@</button>
-            </div>
-          </section>
-          <section id="wb-team" hidden>
-            <h3 tabindex="-1">@@wb.teamTitle@@</h3>
-            <p>@@wb.teamTip@@</p>
-            <textarea readonly rows="6" id="wb-note" aria-label="@@wb.teamTitle@@"></textarea>
-            <button type="button" class="wb-link" aria-live="polite" id="wb-copy-note">@@wb.copyNote@@</button>
-          </section>
-          <section id="wb-portal" hidden>
-            <h3 tabindex="-1">@@wb.portalTitle@@</h3>
-            <p>@@wb.portalHint@@</p>
-            <div class="wb-map" aria-label="@@wb.mapLabel@@">
-              <div class="wb-map-title">@@wb.quickStart@@<small>@@wb.mapLabel@@</small></div>
-              <div class="wb-tiles">
-                <a id="wb-tile" href="https://open.workbuddy.cn/buddy-app/all" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="4"/><path d="M12 7V3m-2 0h4M8 13h.1m7.9 0h.1M9 16h6"/></svg>@@wb.appTile@@</a>
-                <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20v-1a7 6 0 0 1 14 0v1"/></svg>@@wb.expertTile@@</span>
-                <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 3-9 11h6l-1 7 9-12h-6Z"/></svg>@@wb.skillTile@@</span>
-                <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7V3m6 4V3M5 7h14m-2 0v4a5 5 0 0 1-10 0V7m5 9v5"/></svg>@@wb.connectorTile@@</span>
+          <section id="wb-welcome" hidden>
+            <div id="wb-guide" hidden>
+              <h3 tabindex="-1" id="wb-guide-title">@@wb.guideTitle@@</h3>
+              <p id="wb-guide-tip">@@wb.guideTip@@</p>
+              <div class="wb-options" role="group" aria-label="@@wb.choose@@">
+                <button type="button" id="wb-existing" aria-pressed="true" aria-controls="wb-instructions">@@wb.existing@@</button>
+                <button type="button" id="wb-create" aria-pressed="false" aria-controls="wb-instructions">@@wb.create@@</button>
+                <button type="button" id="wb-ask" aria-pressed="false" aria-controls="wb-team">@@wb.team@@</button>
+              </div>
+              <div id="wb-instructions">
+                <div class="wb-direction" aria-live="polite">
+                  <strong id="wb-direction-title"></strong>
+                  <p id="wb-direction-text"></p>
+                </div>
+                <div class="wb-field">
+                  <h4>@@wb.permissions@@</h4>
+                  <ul class="wb-permissions">
+                    <li><span>@@wb.read@@<code id="wb-read-code"></code></span></li>
+                    <li><span>@@wb.invoke@@<code id="wb-invoke-code"></code></span></li>
+                  </ul>
+                  <label for="wb-callback">@@wb.callback@@</label>
+                  <div class="wb-copy-row">
+                    <textarea id="wb-callback" rows="2" readonly spellcheck="false"></textarea>
+                    <button type="button" class="secondary" aria-live="polite" id="wb-copy">@@wb.copy@@</button>
+                  </div>
+                </div>
+                <div class="wb-visit">
+                  <p id="wb-save-hint"></p>
+                  <a href="https://open.workbuddy.cn/buddy-app/all" target="_blank" rel="noopener noreferrer" id="wb-platform">@@wb.platform@@ <span aria-hidden="true">↗</span></a>
+                </div>
+              </div>
+              <div id="wb-team" hidden>
+                <h4>@@wb.teamSend@@</h4>
+                <p>@@wb.teamTip@@</p>
+                <textarea readonly rows="5" id="wb-note" aria-label="@@wb.teamTitle@@"></textarea>
+                <button type="button" class="secondary" aria-live="polite" id="wb-copy-note">@@wb.copyNote@@</button>
               </div>
             </div>
-            <p class="wb-hint">@@wb.portalNext@@</p>
-            <button type="button" class="wb-link" id="wb-skip-portal">@@wb.openAlready@@</button>
-          </section>
-          <section id="wb-settings" hidden>
-            <h3 tabindex="-1">@@wb.settingsTitle@@</h3>
-            <p>@@wb.basic@@ <a href="https://open.workbuddy.cn/buddy-app/all" rel="noopener noreferrer" target="_blank">@@wb.reopen@@ ↗</a></p>
-            <div class="wb-field">
-              <h4>@@wb.permissions@@</h4>
-              <ul class="wb-permissions"><li>@@wb.read@@</li><li>@@wb.invoke@@</li></ul>
-              <details id="wb-technical">
-                <summary>@@wb.showCodes@@</summary>
-                <code id="wb-scopes"></code>
-                <a class="wb-docs" href="https://open.workbuddy.cn/docs/buddy-app#%E6%A8%A1%E5%9D%97%201%EF%BC%9A%E5%88%9B%E5%BB%BA%E5%BA%94%E7%94%A8" target="_blank" rel="noopener noreferrer">@@wb.officialGuide@@ ↗</a>
-                <p class="fine">@@wb.noScope@@ <a href="https://open.workbuddy.cn/application/all/device" target="_blank" rel="noopener noreferrer">@@wb.hardware@@ ↗</a></p>
-              </details>
+            <div id="wb-site" class="wb-center" hidden>
+              <svg class="wb-hero" viewBox="0 0 300 130" aria-hidden="true">
+                <defs>
+                  <linearGradient id="wb-screen" x2="1" y2="1"><stop stop-color="#354846"/><stop offset="1" stop-color="#1b2a31"/></linearGradient>
+                  <linearGradient id="wb-glass" x2=".35" y2="1"><stop stop-color="#bef390"/><stop offset="1" stop-color="#88d8ae"/></linearGradient>
+                  <radialGradient id="wb-shine"><stop stop-color="#74dca5" stop-opacity=".18"/><stop offset="1" stop-color="#74dca5" stop-opacity="0"/></radialGradient>
+                </defs>
+                <ellipse cx="151" cy="68" rx="148" ry="64" fill="url(#wb-shine)"/>
+                <g fill="none" stroke="#68ab96" stroke-opacity=".36" stroke-dasharray="2 6">
+                  <path d="M43 64h39M185 94h74M63 87h38M186 33h62"/><ellipse cx="150" cy="69" rx="117" ry="47" transform="rotate(-12 150 69)"/>
+                </g>
+                <rect x="76" y="24" width="139" height="84" rx="8" fill="#142027" stroke="#8aa9a7" stroke-width="2"/>
+                <rect x="82" y="30" width="127" height="71" rx="4" fill="url(#wb-screen)"/>
+                <path d="M62 107h167q-1 7-10 7H72q-9 0-10-7Z" fill="#8ca6a8"/><path d="M130 107h31l-3 3h-25Z" fill="#354746"/>
+                <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M124 48h31q9 0 9 9v13q0 9-9 9h-18l-11 8v-8h-2q-9 0-9-9V57q0-9 9-9Z" fill="#263e3c" stroke="#9fdabc" stroke-width="2"/>
+                  <path d="M130 63h.1m9.5 0h.1m9.5 0h.1" stroke="#c2f596" stroke-width="5"/>
+                  <rect x="188" y="13" width="47" height="47" rx="15" fill="url(#wb-glass)" stroke="#dcffbe"/>
+                  <path d="m201 36 7 7 14-15" stroke="#1e4d3f" stroke-width="4"/>
+                  <path d="M57 33v12m-6-6h12m183 36v8m-4-4h8" stroke="#9dc78b" stroke-width="2"/>
+                </g>
+              </svg>
+              <h3 tabindex="-1">@@wb.prepareTitle@@</h3>
+              <p>@@wb.prepare@@</p>
             </div>
-            <div class="wb-field">
-              <label for="wb-callback">@@wb.callback@@</label>
-              <div class="wb-copy-row">
-                <textarea id="wb-callback" rows="2" readonly spellcheck="false"></textarea>
-                <button type="button" class="secondary" aria-live="polite" id="wb-copy">@@wb.copy@@</button>
-              </div>
-            </div>
-            <p class="wb-hint">@@wb.saveOnce@@</p>
           </section>
           <section id="wb-access" hidden>
-            <h3 tabindex="-1">@@wb.accessTitle@@</h3>
-            <form id="wb-auth-form" autocomplete="off">
+            <h3 tabindex="-1" id="wb-access-title"></h3>
+            <form id="wb-auth-form" autocomplete="off" novalidate>
               <div id="wb-personal" hidden>
-                <p>@@wb.pasteKeys@@</p>
-                <label for="wb-client">@@wb.clientLabel@@ <small>Client ID</small></label>
-                <input id="wb-client" maxlength="256" autocomplete="off" autocapitalize="none" spellcheck="false" required />
-                <label for="wb-secret">@@wb.secretLabel@@ <small>Client Secret</small></label>
-                <input id="wb-secret" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false" required />
-                <p class="fine">@@wb.private@@</p>
+                <p>@@wb.entryTip@@</p>
+                <label for="wb-client">@@wb.clientLabel@@ <small>Client ID</small><span>@@wb.required@@</span></label>
+                <input id="wb-client" maxlength="256" autocomplete="off" autocapitalize="none" spellcheck="false" required disabled aria-describedby="wb-client-error" />
+                <p class="wb-error" id="wb-client-error" hidden></p>
+                <label for="wb-secret">@@wb.secretLabel@@ <small>Client Secret</small><span>@@wb.required@@</span></label>
+                <input id="wb-secret" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false" required disabled aria-describedby="wb-secret-error wb-private" />
+                <p class="wb-error" id="wb-secret-error" hidden></p>
+                <p class="fine" id="wb-private">@@wb.private@@</p>
               </div>
-              <div id="wb-grants" class="wb-field">
+              <div class="wb-field" id="wb-grants">
                 <h4>@@wb.consent@@</h4>
                 <ul class="wb-permissions"><li>@@wb.read@@</li><li>@@wb.invoke@@</li></ul>
               </div>
@@ -365,8 +358,7 @@
         </div>
         <footer class="wb-footer">
           <button type="button" id="wb-back" class="secondary">@@wb.back@@</button>
-          <button type="button" id="wb-next" class="primary"></button>
-          <a href="https://open.workbuddy.cn/buddy-app/all" target="_blank" rel="noopener noreferrer" id="wb-platform" class="primary">@@wb.platform@@ ↗</a>
+          <button type="button" id="wb-next" class="primary">@@wb.next@@</button>
           <button type="submit" form="wb-auth-form" id="wb-authorize" class="primary">@@wb.authorize@@ ↗</button>
         </footer>
       </div>

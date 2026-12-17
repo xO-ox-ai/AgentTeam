@@ -2,20 +2,25 @@
 
 [English](#english)
 
-1. 在电脑上打开 WorkBuddy，登录想连接的账号，保持本地助理运行。在 AgentTeam 左侧「我的终端」旁点 **＋ → 接入 WorkBuddy**。
-2. 点 **我已登录，继续**。已开通的站点会直接显示授权说明。点 **前往 WorkBuddy 授权**，在官方页面核对账号和权限。
-3. 同意授权后，原页面会自动检查电脑。看到「已连接 WorkBuddy」就点 **开始对话**。若显示离线，在电脑上确认已登录同一账号，再点 **重新检测**。
+从 AgentTeam 左侧「我的终端」旁点 **＋ → 接入 WorkBuddy**。先在电脑上登录要连接的 WorkBuddy 账号，保持本地助理运行。
 
-### 如果提示「本站尚未开通」
+### 第一步　准备应用信息
 
-公司或团队用户可以点 **请管理员开通 → 复制开通说明**，把说明发给管理员。说明里包含本站地址和需要的权限。开通后，点 **已开通，重新检查**，用自己的账号授权即可。管理员无需把密钥发给任何人。
+管理员已开通的站点只需点 **下一步**。如果页面提示获取编号和密钥，请选择适合你的方式。
 
-自己设置时，保留引导页面，在新标签页操作。已有应用编号和密钥可选 **已有应用，直接填写**。
+- **已有应用**。在 [Buddy 应用列表](https://open.workbuddy.cn/buddy-app/all) 选择自己的应用，核对应用编号（Client ID），找到创建时保存的应用密钥（Client Secret）。完整密钥只显示一次，遗失后请联系 WorkBuddy 平台处理。
+- **新建应用**。先看引导中列出的两项权限，点 **复制地址**。再点 **打开 WorkBuddy 应用列表**，在新标签页点 **创建应用**。若登录后回到首页，选「快速开始」左起第一项 **Buddy 应用**。填写头像、名称和简介，在「授权列表」勾选读取本地助理状态和消息记录、给本地助理发消息，将地址粘贴到「授权回调 URL」。创建后先保存应用编号和密钥，再关闭页面。[官方创建说明](https://open.workbuddy.cn/docs/buddy-app#%E6%A8%A1%E5%9D%97%201%EF%BC%9A%E5%88%9B%E5%BB%BA%E5%BA%94%E7%94%A8)
+- **请管理员开通**。点 **复制开通说明** 并发给管理员。管理员开通后再点 **下一步**，本站会检查开通状态，无需向管理员索取密钥。
 
-1. 点 **打开 Buddy 应用**，进入[应用列表](https://open.workbuddy.cn/buddy-app/all)。如果登录后回到首页，点「快速开始」左起第一张卡片 **Buddy 应用**，再选择 **创建应用**。
-2. 切回引导页查看要填的内容。在平台填写头像、名称和简介。把 **复制地址** 得到的完整地址粘贴到「授权回调 URL」。
-3. 在「授权列表」勾选读取本地助理在线状态与消息历史、向本地助理发送消息两项权限。需要对照英文名时，展开引导中的 **查看权限英文名和帮助**。可对照[官方填表示例](https://open.workbuddy.cn/docs/buddy-app#%E6%A8%A1%E5%9D%97%201%EF%BC%9A%E5%88%9B%E5%BB%BA%E5%BA%94%E7%94%A8)。
-4. 创建后立即保存应用编号（Client ID）和应用密钥（Client Secret）。**密钥只完整显示一次。** 若平台要求审核，等待应用可用。回到引导页点 **已保存编号和密钥**，粘贴这两项，在 WorkBuddy 确认授权。
+打开应用列表不会推进引导。准备好两项信息后回到引导点 **下一步**。已经保存两项信息的用户可直接继续。
+
+### 第二步　确认授权
+
+个人应用用户在这里填入编号和密钥。若平台要求审核，请等应用可用后再继续。点 **前往 WorkBuddy 授权**，在官方页面确认账号和权限。请使用与电脑上相同的 WorkBuddy 账号。取消授权后可以在本步重试，个人应用需要重新粘贴信息。
+
+### 第三步　检查连接
+
+返回后页面会自动检查本地助理。看到「已连接 WorkBuddy」就点 **开始对话**。若电脑离线，确认电脑上的 WorkBuddy 已登录并正在运行，再点 **重新检测**。
 
 ### 发送任务
 
@@ -37,15 +42,25 @@
 
 ## English
 
-Open WorkBuddy on the PC, sign in and keep the local assistant running. In AgentTeam, select **＋ → Connect WorkBuddy** next to your terminals. Choose **I’m signed in**. If your site is ready, select **Authorize in WorkBuddy** and confirm the account and permissions on the official page. When you return, the panel checks the PC automatically. Select **Open conversation** or, if the PC is offline, sign in to the same account on your computer and select **Check again**.
+Open WorkBuddy on the PC and keep your assistant running. In AgentTeam, select **＋ → Connect WorkBuddy** next to your terminals.
 
-If your site needs setup, choose **Ask an admin → Copy setup note** and share the note with your administrator. Once they finish, choose **Check site setup** and authorize your own account. If you already have app credentials, choose **I have app details**.
+### 1. Get the app details
 
-To set up your own app, keep the guide open while you follow these steps.
+If your administrator has configured the site, select **Next**. Otherwise choose the option that fits your situation.
 
-1. Choose **Open Buddy Apps** to open the [app list](https://open.workbuddy.cn/buddy-app/all). If you see the home page after signing in, choose the first tile under Quick start (快速开始), **Buddy 应用**, then Create app (创建应用).
-2. Add a picture, name and description. Use **Copy URL** in the guide and paste the full address into the callback field (授权回调 URL). In the permissions list (授权列表), select both local assistant permissions. Expand **Permission codes and help** to match the codes or see the [official setup guide](https://open.workbuddy.cn/docs/buddy-app#%E6%A8%A1%E5%9D%97%201%EF%BC%9A%E5%88%9B%E5%BB%BA%E5%BA%94%E7%94%A8).
-3. Save the Client ID and Client Secret before closing the page. **The full secret appears only once.** Wait for approval if required. Return to the guide, select **I saved the app details**, enter both values and authorize in WorkBuddy.
+- **Existing app**. Select your app in the [Buddy app list](https://open.workbuddy.cn/buddy-app/all), check the Client ID and find the Client Secret saved at creation. The full secret appears only once. If you lost it, contact WorkBuddy support.
+- **New app**. Check the two required permissions and select **Copy URL** before opening the app list. In the new tab, select Create app (创建应用). If you see the home page, select the first tile under 快速开始, **Buddy 应用**. Add a picture, name and description. Under 授权列表 enable reading local assistant status and messages and sending messages. Paste the complete URL into 授权回调 URL. Save the Client ID and Client Secret before closing the page. [Official setup guide](https://open.workbuddy.cn/en/docs/buddy-app)
+- **Ask admin**. Copy the setup note for your administrator. Once they finish, select **Next** to check whether the site is ready. You’ll only need to authorize your own account.
+
+The app list opens in a new tab and the guide stays on this step. Once you have the two values, return here and select **Next**.
+
+### 2. Authorize
+
+If you use a personal app, enter the two values here. Wait for approval if needed. Select **Authorize in WorkBuddy** and confirm the same account used on the PC. If you cancel, you can retry from this step. Personal app users must paste both values again.
+
+### 3. Check the connection
+
+The guide checks the local assistant automatically when you return. Select **Open conversation** or, if the PC is offline, sign in on the PC and select **Check again**.
 
 Use the configured HTTPS site address. The callback ends in `/api/workbuddy/callback`. A loopback address also works for testing if the platform accepts it. The [API guide](https://open.workbuddy.cn/docs/openapi) covers `user.localassistant.readable` and `user.localassistant.invokable`.
 

@@ -5,7 +5,7 @@ export function createWorkBuddy({api, tr, copyText}) {
   const dialog = document.getElementById("workbuddy-dialog");
   const endpoint = "/api/workbuddy";
   const problems = new Set(["invalid","unavailable","busy","reauthorize","invalidGrant","missingScope",
-    "teamPending","siteHelp","manualCopy","differentAccount","expired","changed","storage","uncertain","denied","setup","https","origin","offlineHelp"]);
+    "teamPending","personalDenied","siteHelp","manualCopy","differentAccount","expired","changed","storage","uncertain","denied","setup","https","origin","offlineHelp"]);
   let epoch = 0, timer, link, busy = false, online = false, waiting = 0;
   const post = (action, body = {}) => api(endpoint + "/" + action, {
     method:"POST", body:{revision:link?.revision || "", ...body}
@@ -18,7 +18,7 @@ export function createWorkBuddy({api, tr, copyText}) {
     el("status").textContent = label(key);
   }
   function controls() {
-    for (const name of ["probe","refresh","relink","unlink","retry","next","back"]) el(name).disabled = busy;
+    for (const name of ["probe","refresh","relink","unlink","retry","next","back",...choices]) el(name).disabled = busy;
     el("authorize").disabled = el("relink").disabled = busy || !link?.secure;
     el("send").disabled = busy || !online || !link?.request_id || !el("text").value.trim();
   }
@@ -36,7 +36,11 @@ export function createWorkBuddy({api, tr, copyText}) {
     el("title").textContent = label("title");
     el("progress").hidden = el("count").hidden = true;
     el("copy").textContent = label("copy");
-    el("technical").open = false;
+    guide = "existing";
+    for (const field of fields) {
+      el(field).disabled = true;
+      fieldError(field, "");
+    }
     el("copy-note").textContent = label("copyNote");
     el("note").value = "";
     el("setup").hidden = el("connected").hidden = el("retry").hidden = true;
@@ -49,24 +53,52 @@ export function createWorkBuddy({api, tr, copyText}) {
     el("device").hidden = true;
     delete el("device").dataset.online;
   }
-  // Only the step count survives the OAuth round trip. Never cache app credentials in the browser.
-  const flowKey = "workbuddy.flow";
-  const shortFlow = ["welcome","access","test"];
-  const fullFlow = ["welcome","portal","settings","access","test"];
-  let flow = fullFlow, page = "", result = "";
+  const steps = ["welcome","access","test"];
+  const fields = ["client","secret"];
+  const choices = ["existing","create","ask"];
+  let page = "", result = "", guide = "existing";
+  function fieldError(name, key) {
+    const msg = el(name+"-error");
+    msg.hidden = !key;
+    msg.textContent = key ? label(key) : "";
+    el(name).ariaInvalid = key ? "true" : "false";
+  }
+  function validDetails() {
+    let first;
+    for (const name of fields) {
+      const input = el(name), value = input.value.trim();
+      const problem = !value ? name+"Required" :
+        /[^\x21-\x7e]/.test(value) || value.length > input.maxLength ? "checkValue" : "";
+      fieldError(name, problem);
+      if (problem && !first) first = input;
+    }
+    if (first) first.focus();
+    return !first;
+  }
+  function chooseGuide(choice) {
+    guide = choice;
+    for (const option of choices) el(option).setAttribute("aria-pressed", String(option === choice));
+    el("guide-title").textContent = label(choice === "ask" ? "teamTitle" : "guideTitle");
+    el("guide-tip").textContent = label(choice === "ask" ? "teamIntro" : "guideTip");
+    el("instructions").hidden = choice === "ask";
+    el("team").hidden = choice !== "ask";
+    if (choice !== "ask") {
+      el("direction-title").textContent = label(choice+"Title");
+      el("direction-text").textContent = label(choice+"Tip");
+      el("save-hint").textContent = label(choice+"Save");
+    }
+    notice("");
+  }
   function showStep(name) {
     page = name;
-    if (name === "welcome") flow = link.configured ? shortFlow : fullFlow;
-    const index = flow.indexOf(name);
+    const index = steps.indexOf(name);
     const progress = el("progress");
     el("setup").hidden = false;
-    el("connected").hidden = true;
-    el("status").hidden = true;
-    el("retry").hidden = true;
+    el("connected").hidden = el("status").hidden = el("retry").hidden = true;
     el("title").textContent = label("wizard");
-    el("count").hidden = progress.hidden = index < 0;
-    el("count").textContent = (index + 1) + " / " + flow.length;
-    progress.replaceChildren(...flow.map((key, n) => {
+    el("count").hidden = progress.hidden = false;
+    el("count").textContent = (index + 1) + " / " + steps.length;
+    progress.replaceChildren(...steps.map((key, n) => {
       const step = document.createElement("li");
       const point = document.createElement("span");
       point.textContent = n < index ? "✓" : String(n+1);
@@ -75,23 +107,27 @@ export function createWorkBuddy({api, tr, copyText}) {
       step.append(point, label(key+"Step"));
       return step;
     }));
-    for (const section of [...fullFlow,"team"]) el(section).hidden = section !== name;
-    const personal = !link.configured;
-    el("alternatives").hidden = el("site-hint").hidden = el("personal").hidden = !personal;
+    for (const section of steps) el(section).hidden = section !== name;
+    const guideVisible = name === "welcome" && !link.configured;
+    const personal = name === "access" && !link.configured;
+    el("guide").hidden = !guideVisible;
+    el("access-title").textContent = label(personal ? "entryTitle" : "accessTitle");
     el("grants").hidden = personal;
-    for (const field of ["client","secret"]) {
-      el(field).disabled = !personal || name !== "access";
+    el("personal").hidden = !personal;
+    el("site").hidden = name !== "welcome" || !link.configured;
+    for (const field of fields) {
+      el(field).disabled = !personal;
+      if (!personal) {
+        fieldError(field, "");
+        if (field === "secret" || link.configured) el(field).value = "";
+      }
     }
-    if (name !== "access") el("secret").value = "";
-    el("authorize").hidden = name !== "access";
-    el("platform").hidden = name !== "portal";
+    el("authorize").hidden = el("back").hidden = name !== "access";
     el("back").textContent = label("back");
-    el("back").hidden = name === "welcome" || name === "test";
-    el("next").hidden = name === "access" || name === "portal" || name === "test";
-    el("next").textContent = label(({welcome:"proceed",team:"checkSite",settings:"hasKeys"})[name] || "next");
-    if (name === "settings") el("copy").textContent = label("copy");
-    if (name === "team") {
-      el("copy-note").textContent = label("copyNote");
+    el("next").hidden = name !== "welcome";
+    el("next").textContent = label("next");
+    if (guideVisible) {
+      chooseGuide(guide);
       el("note").value = label("teamNote")
         .replace("{portal}", el("platform").href)
         .replace("{callback}", link.callback)
@@ -100,11 +136,9 @@ export function createWorkBuddy({api, tr, copyText}) {
     }
     notice("");
     controls();
-    el(name).querySelector("h3").focus({preventScroll:true});
-    el("pages").scrollTop = dialog.scrollTop = 0;
-  }
-  function goTo(name) {
-    if (!busy && dialog.open && link && !link.linked) showStep(name);
+    const target = name === "welcome" ? (guideVisible ? "guide" : "site") : name;
+    el(target).querySelector("h3").focus({preventScroll:true});
+    el("setup").scrollTop = el("pages").scrollTop = dialog.scrollTop = 0;
   }
   function inbox() {
     page = "";
@@ -160,13 +194,13 @@ export function createWorkBuddy({api, tr, copyText}) {
     void run(loadMessages);
   }
   function nextPage() {
-    if (page === "test") {
+    if (busy || !dialog.open || !link) return;
+    if (page === "welcome" && !link.linked) {
+      if (!link.configured && guide === "ask") void run(version => loadSetup(version, "", true));
+      else showStep("access");
+    } else if (page === "test") {
       if (result === "ready") openMessages();
       else void run(probe);
-    } else if (page === "team") {
-      void run(version => loadSetup(version, "", true));
-    } else if (page === "welcome" || page === "settings") {
-      goTo(flow[flow.indexOf(page)+1]);
     }
   }
   function copyField(field, button) {
@@ -279,15 +313,9 @@ export function createWorkBuddy({api, tr, copyText}) {
     }
     el("device").hidden = !link.linked;
     el("callback").value = link.callback;
-    el("scopes").textContent = link.scopes.split(" ").join("\n");
-    flow = link.configured ? shortFlow : fullFlow;
-    if (outcome) {
-      try {
-        const saved = sessionStorage.getItem(flowKey);
-        if (saved === "full" || saved === "short") flow = saved === "full" ? fullFlow : shortFlow;
-        sessionStorage.removeItem(flowKey);
-      } catch { /* Private browsing may disable session storage. */ }
-    }
+    const scopes = link.scopes.split(" ");
+    el("read-code").textContent = scopes.find(scope => scope.endsWith(".readable")) || "";
+    el("invoke-code").textContent = scopes.find(scope => scope.endsWith(".invokable")) || "";
     if (link.linked) {
       if (outcome === "linked") showStep("test");
       else inbox();
@@ -295,13 +323,10 @@ export function createWorkBuddy({api, tr, copyText}) {
       if (version === epoch && outcome && outcome !== "linked") notice(outcome);
       return;
     }
-    if (!link.configured && outcome === "missingScope") {
-      flow = fullFlow;
-      showStep("settings");
-    } else {
-      showStep(outcome || recheck ? "access" : "welcome");
-    }
+    const reviewApp = !link.configured && ["invalidGrant","missingScope"].includes(outcome);
+    showStep((outcome || recheck) && !reviewApp ? "access" : "welcome");
     if (link.configured && ["missingScope","invalidGrant"].includes(outcome)) notice("siteHelp");
+    else if (!link.configured && outcome === "denied") notice("personalDenied");
     else if (outcome) notice(outcome === "linked" ? "expired" : outcome);
   }
   async function open(outcome = "") {
@@ -312,10 +337,10 @@ export function createWorkBuddy({api, tr, copyText}) {
   }
   async function authorize(version) {
     if (!link?.secure) return notice("https");
+    if (!link.configured && !validDetails()) return;
     const app = link.configured ? {} : {
       client_id:el("client").value.trim(), client_secret:el("secret").value.trim()
     };
-    if (!link.configured && (!app.client_id || !app.client_secret)) return notice("invalid");
     el("secret").value = "";
     const result = await post("start", app);
     if (version !== epoch) return;
@@ -323,7 +348,7 @@ export function createWorkBuddy({api, tr, copyText}) {
     const target = new URL(result.url);
     if (target.origin !== "https://www.workbuddy.cn" || target.pathname !== "/openapi/v2/authorize" ||
         target.username || target.password) return notice("invalid");
-    try { sessionStorage.setItem(flowKey, flow === fullFlow && !link.configured ? "full" : "short"); } catch {}
+    el("client").value = "";
     location.assign(target.href);
   }
   async function send(version) {
@@ -372,26 +397,19 @@ export function createWorkBuddy({api, tr, copyText}) {
   el("retry").addEventListener("click", () => void open());
   el("close").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => { if (!dialog.open) clear(); });
+  el("next").addEventListener("click", nextPage);
+  for (const name of fields) el(name).addEventListener("input", () => fieldError(name, ""));
+  for (const choice of choices) el(choice).addEventListener("click", () => {
+    if (page === "welcome" && link && !link.configured && !busy) chooseGuide(choice);
+  });
   el("auth-form").addEventListener("submit", event => {
     event.preventDefault();
     if (page === "access" && !link?.linked) void run(authorize);
   });
-  el("next").addEventListener("click", nextPage);
   el("back").addEventListener("click", () => {
     if (page === "test") openMessages();
-    else if (page === "team") goTo("welcome");
-    else if (flow.indexOf(page) > 0) goTo(flow[flow.indexOf(page)-1]);
+    else if (page === "access" && !busy) showStep("welcome");
   });
-  el("ask").addEventListener("click", () => goTo("team"));
-  el("existing").addEventListener("click", () => {
-    if (!busy && page === "welcome") {
-      flow = shortFlow;
-      goTo("access");
-    }
-  });
-  for (const key of ["platform","tile","skip-portal"]) {
-    el(key).addEventListener("click", () => goTo("settings"));
-  }
   copyField("callback","copy");
   copyField("note","copy-note");
   el("relink").addEventListener("click", () => void run(authorize));

@@ -4,6 +4,10 @@
 
 **Run a team of roles in one Codex thread.** AgentTeam is a self-hosted workspace for the computers you already use. Assign work in Boss Mode or review a predefined workflow from your browser. Each PC runs its own tools and uses its configured model provider.
 
+### New in 0.2.20 · Find your app details before authorizing WorkBuddy
+
+Choose **Existing app**, **New app** or **Ask admin**. The guide shows the required permissions and callback URL before you open the app list in a new tab. Choose **Next** when ready, approve access on WorkBuddy and check your PC. Users of a configured site can skip the app credentials. [Setup guide](docs/workbuddy.md#english)
+
 ### New in 0.2.19 · Guided WorkBuddy setup
 
 Choose **＋ → Connect WorkBuddy**. If your site is ready, sign in, approve access and check the PC. For personal setup, the guide opens the [Buddy app list](https://open.workbuddy.cn/buddy-app/all), highlights the right tile if you land on the home page and lets you copy the callback URL. You can also copy setup instructions for your administrator. [Step-by-step guide](docs/workbuddy.md#english)
@@ -67,7 +71,7 @@ Choose **Predefined workflow mode** when you want to review a plan, set dependen
 
 [单 Agent 模式与连接库](docs/collaboration-connections.zh-CN.md) · [角色精简与真实模型评测](docs/role-evaluation.md) · [Single-agent mode and the connection library](docs/collaboration-connections.md)
 
-[Illustrated Boss Mode and contract guide](docs/office-mode.md) · [Download the offline image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.19)
+[Illustrated Boss Mode and contract guide](docs/office-mode.md) · [Download the offline image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.20)
 
 ### Build a team you can use again
 
@@ -117,10 +121,10 @@ Open a role version you authored, or select a team you created, then choose **Sh
 
 ### Try it on one computer
 
-For a fresh install on Linux AMD64, check the [Docker Hub tags](https://hub.docker.com/r/xooooxx/agentteam/tags) for `0.2.19`. If the tag is unavailable, use the offline image below. For an upgrade, back up your data and reuse the existing volume and settings.
+For a fresh install on Linux AMD64, check the [Docker Hub tags](https://hub.docker.com/r/xooooxx/agentteam/tags) for `0.2.20`. If the tag is unavailable, use the offline image below. For an upgrade, back up your data and reuse the existing volume and settings.
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.19
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.20
 ```
 
 **Docker Compose** builds the image from this repository and stores your workspace in a named volume.
@@ -133,12 +137,12 @@ docker compose up -d --build
 
 Open `http://127.0.0.1:8080`, enter a username and a password of at least 12 characters, then choose **Create account**.
 
-**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.19)
+**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.20)
 
 ```sh
-sha256sum -c agentteam-0.2.19-linux-amd64.tar.sha256
-docker load -i agentteam-0.2.19-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.19
+sha256sum -c agentteam-0.2.20-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.20-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.20
 ```
 
 **From source** with Go 1.26 or later, run `go run ./cmd/agentteam`. To build a standalone executable, run `go build -trimpath -o agentteam ./cmd/agentteam`. Web assets ship inside the executable.
@@ -195,7 +199,7 @@ Official Codex requires HTTPS for a direct connection to another computer. HTTP 
 1. **Start the container.** Put your settings in the Compose project's `.env` and run `docker compose up -d --build`. For Docker Run, the LAN IP equivalent is:
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.19
+docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.20
 ```
 
 2. **Open the workspace.** With an existing trusted domain, open it directly. With built-in HTTPS, run the following on the Docker host and paste its output into PowerShell on the computer that opens the web UI. Use `macos` or `linux` for those systems. This trusts the deployment’s CA on the browser computer. Then open `https://192.168.1.10:8443`. With Compose use `docker compose exec -T agentteam agentteam-entrypoint browser-trust windows`. If a managed browser has a separate trust store, import the public root exported with `docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt`.
