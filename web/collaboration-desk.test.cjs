@@ -268,11 +268,11 @@ test("an unavailable read marker store still lets the desk be cleared during thi
 });
 
 test("only the unread sidebar desk animates papers and reduced motion keeps a static pile",()=>{
-  const {deskButton,officeDeskButton}=moduleExports("desk",["deskButton","officeDeskButton"]);
-  for(const html of [deskButton,officeDeskButton]) {
-    assert.match(html,/class="desk-pile"/);
-    assert.match(html,/aria-hidden="true"/);
-  }
+  const {officeDeskButton}=moduleExports("desk",["officeDeskButton"]);
+  assert.match(officeDeskButton,/class="desk-pile"/);
+  assert.match(officeDeskButton,/<b hidden aria-hidden="true">/);
+  const shell=fs.readFileSync(path.join(__dirname,"collaboration.js"),"utf8");
+  assert.doesNotMatch(shell,/deskButton|data-boss-desk|data-office-desk/);
   const css=fs.readFileSync(path.join(__dirname,"collaboration-office.css"),"utf8");
   assert.match(css,/@media \(prefers-reduced-motion: no-preference\)\s*\{\s*\[data-office-desk\]\[data-unread\] \.desk-sheet/);
 });

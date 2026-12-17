@@ -279,7 +279,7 @@ try {
   $agentteamStart = New-Object Diagnostics.ProcessStartInfo
   # Static code only. Using -File avoids Windows' command-line length limit.
   [IO.File]::WriteAllText((Join-Path $agentteamDirectory 'launch.js'), [string]$agentteamBundle.launcher, [Text.Encoding]::ASCII)
-  $agentteamWorkerFile = Join-Path $agentteamDirectory 'worker-0.3.3.ps1'
+  $agentteamWorkerFile = Join-Path $agentteamDirectory 'worker-0.3.4.ps1'
   [IO.File]::WriteAllText($agentteamWorkerFile, [string]$agentteamBundle.worker, $agentteamUTF8)
   [IO.File]::WriteAllText((Join-Path $agentteamDirectory 'shared-desktop.ps1'), [string]$agentteamBundle.desktop, $agentteamUTF8)
   $agentteamStart.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'

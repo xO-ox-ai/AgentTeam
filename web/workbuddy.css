@@ -1,0 +1,46 @@
+/* WorkBuddy has its own authorisation and conversation, separate from CLI pairing. */
+#wb-open, .wb-side {
+  display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%;
+  border-radius:10px; text-align:left; padding:12px 14px; color:var(--text,#eaf1ef);
+  border:1px solid var(--border); background:#1c2429; min-width:0;
+}
+#wb-open { margin:12px 0 6px; flex-wrap:wrap }
+#wb-open:hover, .wb-side:hover { background:#253236; border-color:#536765 }
+#wb-open small { color:#bac7c9; font-size:13px }
+#wb-open small span { margin-left:5px; color:var(--accent) }
+.wb-side { flex:none; margin:-18px 0 18px; padding:10px 12px; font-size:13px }
+.wb-side i { width:7px; height:7px; border-radius:50%; background:#87949b; flex:none }
+.wb-side[data-online] i { background:var(--accent) }
+#workbuddy-dialog { width:min(552px,calc(100vw - 22px)); max-height:90dvh; overflow:auto; padding:22px; color:#e2ebed; background:#161f24; border:1px solid #38444c; border-radius:18px }
+#workbuddy-dialog::backdrop { background:#04080aab; backdrop-filter:blur(2px) }
+#workbuddy-dialog header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin:0 0 12px }
+#workbuddy-dialog :is(h2,h3,p) { margin:0; overflow-wrap:anywhere }
+#workbuddy-dialog h2 { font-size:21px; margin-bottom:6px }
+#workbuddy-dialog h3 { display:flex; align-items:center; gap:8px; font-size:15px }
+#workbuddy-dialog h3 span { background:#2a3936; border:1px solid #495849; color:var(--accent); display:grid; place-items:center; width:23px; height:23px; border-radius:50%; font-size:12px }
+#workbuddy-dialog p { line-height:1.6; margin:8px 0; color:#b4c3cc; font-size:14px }
+#workbuddy-dialog .fine { font-size:13px; color:#a7b7bf }
+#wb-status { font-size:13px; color:var(--accent) }
+#workbuddy-dialog #wb-alert { padding:9px 12px; color:#fbd499; background:#362e23; border-radius:8px; font-size:13px }
+#workbuddy-dialog :is(form,label) { display:grid; gap:8px; min-width:0 }
+#workbuddy-dialog label { font-size:13px; color:#b4c3cc }
+#workbuddy-dialog section { padding-top:13px; border-top:1px solid #344146 }
+#workbuddy-dialog a { color:#b8e797; text-underline-offset:3px }
+#wb-scopes { display:block; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; color:#c1d4e7; margin:9px 0 13px }
+#wb-copy { margin-top:6px }
+#wb-personal .wb-keys { display:grid; grid-template-columns:1fr 1fr; gap:10px }
+#workbuddy-dialog :is(input,textarea) { display:block; width:100%; margin:0; min-width:0; resize:vertical; font:inherit; color:#e2ebed; border:1px solid #435158; border-radius:8px; background:#10181c; padding:10px }
+#workbuddy-dialog .wb-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; justify-content:space-between; margin:12px 0 8px }
+#wb-unlink { color:#e7aaa6; margin-left:auto }
+#wb-history { max-height:38dvh; overflow:auto; display:grid; gap:7px; margin:6px 0 16px }
+#wb-history article { border-radius:12px; background:#202b31; padding:12px; overflow-wrap:anywhere; white-space:pre-wrap; font-size:14px; line-height:1.5 }
+#wb-history article[data-user] { background:#24322c }
+#wb-history small { display:block; margin-bottom:4px; color:#9db3ba }
+#wb-send { justify-self:end }
+#workbuddy-dialog [hidden], .wb-side[hidden] { display:none }
+@media (max-width:520px) {
+  #workbuddy-dialog { padding:16px; max-height:94dvh }
+  #wb-personal .wb-keys { grid-template-columns:1fr }
+  #wb-open { padding:10px }
+  #workbuddy-dialog .wb-actions button { font-size:13px }
+}

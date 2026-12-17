@@ -147,11 +147,8 @@ const icon = `<svg width="33" height="22" aria-hidden="true" viewBox="0 0 48 32"
   </g>
 </svg>`;
 const tabs = ["inbox","board","shelf","brief","report"];
-export const deskButton = `<button class="secondary boss-desk-button" type="button" data-boss-desk aria-haspopup="dialog" hidden>
-  ${icon}<span>${t("title")}</span><b hidden></b>
-</button>`;
 export const officeDeskButton = `<button type="button" data-office-desk aria-haspopup="dialog" hidden>
-  <span class="office-tool-art">${icon}</span><span>${t("title")}</span>
+  <span class="office-tool-art">${icon}<b hidden aria-hidden="true"></b></span><span>${t("title")}</span>
 </button>`;
 
 // An unchanged count can hide a new approval. Keep the identities of pending
@@ -200,7 +197,6 @@ export function deskNotices() {
 }
 
 export function mountBossDesk({ root, statuses, escapeHTML:esc, onSelect, deviceFor }) {
-  const launch = root.querySelector("[data-boss-desk]");
   const shortcut = root.querySelector("[data-office-desk]");
   const notices = deskNotices();
   const drawer = document.createElement("dialog");
@@ -221,7 +217,7 @@ export function mountBossDesk({ root, statuses, escapeHTML:esc, onSelect, device
   root.append(drawer);
   const $ = selector => drawer.querySelector(selector);
   const list = $(".desk-list"), filter = $("input"), scope = $("select");
-  const badge = launch.querySelector("b");
+  const badge = shortcut.querySelector("b");
   let tab = "inbox", view, rows = [], max = 40, current = "";
 
   function card(item,i) {
@@ -312,9 +308,11 @@ export function mountBossDesk({ root, statuses, escapeHTML:esc, onSelect, device
   function resetList() { max = 40; paint(true); }
   function indicator(unread) {
     shortcut.hidden=!view;
-    launch.toggleAttribute("data-unread",!!unread);
     shortcut.toggleAttribute("data-unread",!!unread);
-    shortcut.title=t("title")+(unread?" · "+t("unread"):"");
+    const total = view?.inbox.length || 0;
+    badge.hidden = !total;
+    badge.textContent = total ? (total > 99 ? "99+" : String(total)) : "";
+    shortcut.title = [t("title"), unread && t("unread"), total && t("inbox")+" "+total].filter(Boolean).join(" · ");
     shortcut.setAttribute("aria-label",shortcut.title);
   }
   function openDesk() {
@@ -327,7 +325,6 @@ export function mountBossDesk({ root, statuses, escapeHTML:esc, onSelect, device
     notices.check(view,true);
     indicator(false);
   }
-  launch.addEventListener("click",openDesk);
   shortcut.addEventListener("click",openDesk);
   window.addEventListener("storage",event=>{
     if (view && event.key?.startsWith("agentteam.office.read.desk.")) indicator(notices.check(view));
@@ -372,23 +369,14 @@ export function mountBossDesk({ root, statuses, escapeHTML:esc, onSelect, device
     view = null;
     source=[];
     rows = [];
-    launch.hidden = true;
     notices.clear();
     indicator(false);
-    badge.textContent = "";
-    launch.removeAttribute("aria-label");
   }
   function update(rooms, currentID) {
     current = currentID;
     source=rooms.filter(r=>r.office&&!r.visiting&&!r.loan);
     view = {...deskItems(source),board:boardRows(source)};
     if (!view.brief.length) { clear(); return; }
-    const total = view.inbox.length;
-    launch.hidden = false;
-    launch.title = t("title");
-    launch.setAttribute("aria-label", t("title") + (total ? " · " + t("inbox") + " " + total : ""));
-    badge.hidden = !total;
-    badge.textContent = total > 99 ? "99+" : String(total);
     indicator(notices.check(view));
     paint();
   }

@@ -43,7 +43,7 @@ func TestBrowserClientModulesThroughServer(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	for path, kind := range map[string]string{
-		"/chart-frame.html": "text/html", "/interactive.css": "text/css", "/codex-viewer-notice.txt": "text/plain",
+		"/chart-frame.html": "text/html", "/interactive.css": "text/css", "/workbuddy.css": "text/css", "/codex-viewer-notice.txt": "text/plain",
 	} {
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
@@ -54,7 +54,7 @@ func TestBrowserClientModulesThroughServer(t *testing.T) {
 			t.Fatalf("chart viewer isolation missing on outer server: %v", w.Header())
 		}
 	}
-	for _, path := range []string{"/app.js", "/interactive.js", "/skill-picker.js", "/browser.js", "/collaboration-chat.js", "/clients.js", "/launcher.js", "/collaboration-office.js", "/collaboration-review.js", "/collaboration-desk.js", "/collaboration-board.js", "/collaboration-operations.js"} {
+	for _, path := range []string{"/app.js", "/workbuddy.js", "/workbuddy-return.js", "/interactive.js", "/skill-picker.js", "/browser.js", "/collaboration-chat.js", "/clients.js", "/launcher.js", "/collaboration-office.js", "/collaboration-review.js", "/collaboration-desk.js", "/collaboration-board.js", "/collaboration-operations.js"} {
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Type"), "javascript") {

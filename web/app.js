@@ -1,5 +1,6 @@
 import { requestID, copyText, skillTarget } from "./browser.js";
 import { language, tr } from "./i18n.js";
+import { createWorkBuddy } from "./workbuddy.js";
 import { createClientAdapters, clientConnectionStages } from "./clients.js";
 import { posixBackground, posixDiscovery } from "./launcher.js";
 const $ = (id) => document.getElementById(id);
@@ -151,7 +152,9 @@ async function api(path, options = {}) {
   }
   return data;
 }
+const workBuddy = createWorkBuddy({api, tr, copyText});
 function showLogin() {
+  workBuddy.reset();
   document.querySelector?.("dialog.chart-dialog[open]")?.close();
   collaboration?.reset();
   $("collaboration-open").removeAttribute?.("aria-current");
@@ -220,6 +223,7 @@ async function enter(session) {
       state.restoringPosition=false;state.positionReady=true;
       $("auth-loading").hidden=true;$("workspace").hidden=false;
       connectEvents();syncOnlineHistory();
+      void workBuddy.enter();
     }
   }
 }

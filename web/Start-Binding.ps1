@@ -66,3 +66,17 @@ Move-Item -LiteralPath ($result+'.tmp') -Destination $result -Force
   if(Test-Path -LiteralPath $agentteamTemporary){[IO.Directory]::Delete($agentteamTemporary,$false)}
  }
 }
+
+# An auto-reconnecting Store binding needs one watcher outside the package.
+# It holds no account credentials and exits with this worker.
+if($agentteamConfig.autoReconnect -eq $true -and [string]$agentteamConfig.device -match '^[A-Za-z0-9_-]{1,128}$'){
+ try{
+  $watchHash=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes([string]$agentteamConfig.server))).Replace('-','').Substring(0,16)
+  $watchDirectory=Join-Path $env:LOCALAPPDATA ('AgentTeam\exec-server\'+$watchHash+'\'+$agentteamConfig.device)
+  $watchState=Get-Content -LiteralPath (Join-Path $watchDirectory 'process.json') -Raw | ConvertFrom-Json
+  if($watchState.codex_path -match '\\OpenAI\.Codex_' -and $watchState.device_id -eq $agentteamConfig.device -and $watchState.auto_reconnect){
+   $watchArgs='//B //NoLogo "'+(Join-Path $watchDirectory 'launch.js')+'" worker-0.3.4.ps1 -WatchStore'
+   Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\wscript.exe') -ArgumentList $watchArgs -WindowStyle Hidden -ErrorAction Stop
+  }
+ }catch{Write-Warning 'Store update check unavailable. Use the Codex shortcut if needed.'}
+}

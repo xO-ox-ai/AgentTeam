@@ -76,6 +76,7 @@ type event struct {
 	Params   json.RawMessage `json:"params,omitempty"`
 }
 type Server struct {
+	workBuddy         workBuddyService
 	connectionOps     connectionGate
 	filing            sync.Map
 	passwordWorkers   chan struct{}
@@ -238,6 +239,9 @@ func New(cfg Config) (*Server, error) {
 	mux.HandleFunc("POST /api/logout", s.authorized(s.logout))
 	mux.HandleFunc("POST /api/register", s.accountLogin(true))
 	mux.HandleFunc("GET /api/session", s.authorized(s.session))
+	mux.HandleFunc("GET /api/workbuddy/callback", workBuddyReturn)
+	mux.HandleFunc("GET /api/workbuddy", s.authorized(s.workBuddyAPI))
+	mux.HandleFunc("POST /api/workbuddy/{action}", s.authorized(s.workBuddyAPI))
 	mux.HandleFunc("PUT /api/session/history-range", s.authorized(s.saveHistoryRange))
 	mux.HandleFunc("GET /api/devices", s.authorized(s.listDevices))
 	mux.HandleFunc("POST /api/devices", s.authorized(s.addDevice))
@@ -276,7 +280,7 @@ func New(cfg Config) (*Server, error) {
 	mux.HandleFunc("POST /cloud/environment/{device}/validate", s.validate)
 	mux.HandleFunc("GET /relay/{device}", s.executorSocket)
 	if cfg.Web != nil {
-		for _, route := range []string{"/{$}", "/index.html", "/en/messages.json", "/zh-CN/messages.json", "/browser.js", "/i18n.js", "/app.js", "/interactive.js", "/interactive.css", "/skill-picker.js", "/chart-frame.html", "/codex-viewer-notice.txt", "/clients.js", "/launcher.js", "/connection-library.js", "/collaboration.js", "/collaboration-office.js", "/collaboration-review.js", "/collaboration-desk.js", "/collaboration-operations.js", "/collaboration-board.js", "/collaboration-scope.js", "/collaboration-tags.js", "/collaboration-uploads.js", "/collaboration-exchange.js", "/collaboration-office.css", "/collaboration-desk.css", "/collaboration-exchange.css", "/collaboration-chat.js", "/collaboration-json.js", "/collaboration-catalog.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/windows-bind.json", "/en/windows-bind.json", "/zh-CN/windows-bind.json", "/style.css", "/brand/{asset}"} {
+		for _, route := range []string{"/{$}", "/index.html", "/en/messages.json", "/zh-CN/messages.json", "/browser.js", "/i18n.js", "/app.js", "/workbuddy.js", "/workbuddy-return.js", "/workbuddy.css", "/interactive.js", "/interactive.css", "/skill-picker.js", "/chart-frame.html", "/codex-viewer-notice.txt", "/clients.js", "/launcher.js", "/connection-library.js", "/collaboration.js", "/collaboration-office.js", "/collaboration-review.js", "/collaboration-desk.js", "/collaboration-operations.js", "/collaboration-board.js", "/collaboration-scope.js", "/collaboration-tags.js", "/collaboration-uploads.js", "/collaboration-exchange.js", "/collaboration-office.css", "/collaboration-desk.css", "/collaboration-exchange.css", "/collaboration-chat.js", "/collaboration-json.js", "/collaboration-catalog.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/windows-bind.json", "/en/windows-bind.json", "/zh-CN/windows-bind.json", "/style.css", "/brand/{asset}"} {
 			mux.Handle("GET "+route, cfg.Web)
 		}
 	}

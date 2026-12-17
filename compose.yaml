@@ -1,13 +1,15 @@
 services:
   agentteam:
     build: .
-    image: ${AGENTTEAM_IMAGE:-agentteam:0.2.17}
+    image: ${AGENTTEAM_IMAGE:-agentteam:0.2.18}
     restart: unless-stopped
     ports:
       - "${AGENTTEAM_BIND_IP:-127.0.0.1}:8080:8080"
       - "8443:8443"
     command: ["-listen", "0.0.0.0:8080", "-origin", "${AGENTTEAM_ORIGIN:-http://127.0.0.1:8080}", "-data", "/data"]
     environment:
+      AGENTTEAM_WORKBUDDY_CLIENT_ID: ${AGENTTEAM_WORKBUDDY_CLIENT_ID:-}
+      AGENTTEAM_WORKBUDDY_CLIENT_SECRET: ${AGENTTEAM_WORKBUDDY_CLIENT_SECRET:-}
       AGENTTEAM_CONNECTION_CIDRS: ${AGENTTEAM_CONNECTION_CIDRS:-}
       AGENTTEAM_CONNECTION_CA_FILE: ${AGENTTEAM_CONNECTION_CA_FILE:-}
       # Official Codex requires HTTPS across computers. Enable when you have no trusted HTTPS URL.

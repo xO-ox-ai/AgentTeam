@@ -107,6 +107,7 @@ type Request struct {
 	PayloadHash     string    `json:"payload_hash"`
 }
 type diskState struct {
+	WorkBuddy                   map[string]string                    `json:"workbuddy,omitempty"`
 	Connections                 map[string]map[string]string         `json:"connections,omitempty"`
 	OfficeLibraries             map[string][]officeFolio             `json:"office_libraries,omitempty"`
 	OfficePools                 map[string]officePool                `json:"office_pools,omitempty"`
@@ -292,6 +293,7 @@ func (s *Store) saveLocked() error {
 	view.CollaborationPools = s.data.CollaborationPools
 	view.OfficePools = s.data.OfficePools
 	view.OfficeLibraries = s.data.OfficeLibraries
+	view.WorkBuddy = s.data.WorkBuddy
 	view.Collaborations = s.data.Collaborations
 	view.DeletedCollaborationCreates = s.data.DeletedCollaborationCreates
 	for id, d := range s.data.Devices {

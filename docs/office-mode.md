@@ -53,9 +53,9 @@ On a phone, tap **Members** to expand the roster or the office title to switch r
 
 ## Review work at the Boss desk
 
-Open **Boss desk** at the top of Agent team or below the member list. On phones, tap the small desk at the top or expand **Members**. The desk covers your own offices. Filter by office or search for employees, assignments, results and filenames.
+Open **Boss desk** below the office member list. On phones, expand **Members** first. The desk covers your own offices. Filter by office or search for employees, assignments, results and filenames.
 
-When a decision or delivery arrives, files pile up on the desk. The larger shortcut shows a red dot and fluttering papers. With reduced motion enabled the files stay still. Opening either desk clears the alert and tidies the desk. The counter at the top still shows how many decisions need attention.
+When a decision or delivery arrives, files pile up on the desk. The shortcut shows a red dot and fluttering papers. With reduced motion enabled the files stay still. Opening the desk clears the alert. The counter on the shortcut still shows how many decisions need attention.
 
 - **Needs you** lists approvals, uncertain or failed work, hiring proposals and reviews awaiting a decision. Open the relevant conversation or original message from the card.
 - **Deliveries** groups results and archived files by the original assignment. Peer answers stay in chat and do not count as separate deliveries.

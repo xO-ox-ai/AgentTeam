@@ -7,7 +7,7 @@ import { attachCollaborationPixels, collaborationRoomStyle, collaborationPersonN
 import { mountCollaborationChat, sessionActivity } from "./collaboration-chat.js";
 import { mountOffice } from "./collaboration-office.js";
 import { scopeMachines, mountDeviceTags } from "./collaboration-tags.js";
-import { deskButton, mountBossDesk } from "./collaboration-desk.js";
+import { mountBossDesk } from "./collaboration-desk.js";
 import { mountExchange } from "./collaboration-exchange.js";
 import { drawWorkflowEdges, gateKinds, gateOutcomes, gateStates, layoutWorkflow } from "./collaboration-workflow.js";
 
@@ -279,7 +279,6 @@ export function mountCollaboration({
       <header class="collaboration-head">
         <div><h1>Agent ${tr("collaboration.6e350af634")}</h1><p class="fine">${tr("collaboration.24fe9b39ff")}</p></div>
         <div class="collaboration-actions">
-          ${deskButton}
           <button class="secondary" type="button" data-exchange title="${tr("exchange.title")}"><b class="nav-full">${tr("exchange.title")}</b><b class="nav-short">${tr("desk.exchange")}</b><span></span></button>
           <button class="secondary" type="button" data-action="role-settings">${tr("collaboration.df3d58c7d8")}</button>
           <button class="primary" type="button" data-action="create" title="${tr("collaboration.fd541e9938")}">＋ <b class="nav-full">${tr("collaboration.fd541e9938")}</b><b class="nav-short">${tr("desk.new")}</b></button>

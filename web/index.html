@@ -7,6 +7,7 @@
     <link rel="icon" type="image/svg+xml" href="/brand/agentteam-mark.svg" />
     <title>@@page.6f824e314e@@</title>
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/workbuddy.css" />
     <link rel="stylesheet" href="/interactive.css" />
     <link rel="stylesheet" href="/collaboration.css" />
     <link rel="stylesheet" href="/collaboration-office.css" />
@@ -59,7 +60,7 @@
     <div id="workspace" class="workspace" hidden>
       <aside id="sidebar" class="sidebar">
         <div class="brand"
-          ><img class="brand-mark" src="/brand/agentteam-mark.svg" alt="" width="30" height="30" />AgentTeam<span id="app-version" class="version">v0.2.15</span></div
+          ><img class="brand-mark" src="/brand/agentteam-mark.svg" alt="" width="30" height="30" />AgentTeam<span id="app-version" class="version">v0.2.18</span></div
         >
         <button id="home" class="home-link" type="button" aria-label="@@page.a27516bf47@@">
           <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z" /></svg>
@@ -76,6 +77,7 @@
           </button>
         </div>
         <div id="device-list" class="device-list"></div>
+        <button class="wb-side" id="wb-device" type="button" aria-haspopup="dialog" hidden><span>@@wb.title@@</span><i></i></button>
         <div class="section-label">
           <span>@@page.807883eff5@@</span><span id="thread-count" class="count">0</span>
         </div>
@@ -251,6 +253,50 @@
         <div class="dialog-actions"><button id="rename-device-save" type="submit" class="primary">@@page.a759dd2529@@</button></div>
       </form>
     </dialog>
+    <dialog id="workbuddy-dialog" aria-labelledby="wb-title">
+      <header class="dialog-heading">
+        <div><h2 id="wb-title">@@wb.title@@</h2><span id="wb-status" role="status"></span></div>
+        <button type="button" class="icon-button" id="wb-close" aria-label="@@wb.close@@">×</button>
+      </header>
+      <p id="wb-alert" role="alert" hidden></p>
+      <form id="wb-setup" hidden autocomplete="off">
+        <p>@@wb.intro@@</p>
+        <section><h3><span>1</span> @@wb.step1@@</h3><p>@@wb.prepare@@</p></section>
+        <section>
+          <h3><span>2</span> @@wb.step2@@</h3>
+          <div id="wb-personal" hidden>
+            <p>@@wb.appHint@@</p>
+            <p><a href="https://open.workbuddy.cn/" target="_blank" rel="noopener noreferrer">@@wb.platform@@ ↗</a> · <a href="https://open.workbuddy.cn/docs/openapi" target="_blank" rel="noopener noreferrer">@@wb.docs@@ ↗</a></p>
+            <label>@@wb.callback@@<input id="wb-callback" readonly /></label>
+            <button type="button" class="secondary" id="wb-copy">@@wb.copy@@</button>
+            <code id="wb-scopes"></code>
+            <div class="wb-keys">
+              <label>Client ID<input id="wb-client" maxlength="256" autocomplete="off" spellcheck="false" /></label>
+              <label>Client Secret<input id="wb-secret" type="password" maxlength="4096" autocomplete="new-password" /></label>
+            </div>
+            <p class="fine">@@wb.private@@</p>
+          </div>
+          <p>@@wb.verify@@</p>
+        </section>
+        <section><h3><span>3</span> @@wb.step3@@</h3><p>@@wb.privacy@@</p></section>
+        <button class="primary wide" id="wb-authorize" type="submit">@@wb.authorize@@ ↗</button>
+      </form>
+      <div id="wb-connected" hidden>
+        <div class="wb-actions">
+          <button type="button" class="secondary" id="wb-probe">@@wb.recheck@@</button>
+          <button type="button" class="secondary" id="wb-relink">@@wb.relink@@</button>
+          <button type="button" class="text-button" id="wb-unlink">@@wb.unlink@@</button>
+        </div>
+        <p class="fine">@@wb.privacy@@</p>
+        <div class="wb-actions"><h3>@@wb.messages@@</h3><button type="button" class="text-button" id="wb-refresh">@@wb.refresh@@</button></div>
+        <div id="wb-history" role="log" aria-label="@@wb.messages@@"></div>
+        <form id="wb-compose">
+          <label>@@wb.newMessage@@<textarea id="wb-text" rows="3" maxlength="4096" required></textarea></label>
+          <button type="submit" id="wb-send" class="primary">@@wb.send@@</button>
+        </form>
+      </div>
+      <button type="button" id="wb-retry" class="secondary" hidden>@@wb.retry@@</button>
+    </dialog>
     <dialog id="device-dialog">
       <form id="device-form">
         <div class="dialog-heading">
@@ -265,6 +311,7 @@
             ×
           </button>
         </div>
+        <button id="wb-open" type="button" aria-haspopup="dialog"><strong>@@wb.connect@@</strong><small>@@wb.guide@@ <span aria-hidden="true">›</span></small></button>
         <fieldset class="terminal-assistants"><legend>@@cli.select@@</legend>
           <div>
             <label><input type="radio" name="assistant_cli" value="" checked> Codex</label>

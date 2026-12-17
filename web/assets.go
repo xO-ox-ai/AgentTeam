@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-//go:embed brand index.html i18n.js browser.js app.js clients.js launcher.js collaboration-json.js connection-library.js collaboration-catalog.js collaboration.js collaboration-office.js collaboration-review.js collaboration-desk.js collaboration-operations.js collaboration-board.js collaboration-scope.js collaboration-tags.js collaboration-uploads.js collaboration-desk.css collaboration-exchange.js collaboration-office.css collaboration-exchange.css collaboration-chat.js collaboration-pixels.js collaboration-workflow.js style.css collaboration.css *.ps1 Start-Hidden.js
+//go:embed brand index.html i18n.js browser.js app.js workbuddy.js workbuddy-return.js workbuddy.css clients.js launcher.js collaboration-json.js connection-library.js collaboration-catalog.js collaboration.js collaboration-office.js collaboration-review.js collaboration-desk.js collaboration-operations.js collaboration-board.js collaboration-scope.js collaboration-tags.js collaboration-uploads.js collaboration-desk.css collaboration-exchange.js collaboration-office.css collaboration-exchange.css collaboration-chat.js collaboration-pixels.js collaboration-workflow.js style.css collaboration.css *.ps1 Start-Hidden.js
 var assets embed.FS
 
 func Handler() http.Handler {
@@ -57,7 +57,7 @@ func Handler() http.Handler {
 		})
 	}
 	files := http.FileServerFS(assets)
-	for _, path := range []string{"/browser.js", "/i18n.js", "/app.js", "/clients.js", "/launcher.js", "/style.css", "/collaboration-json.js", "/collaboration-catalog.js", "/connection-library.js", "/collaboration.js", "/collaboration-office.js", "/collaboration-review.js", "/collaboration-desk.js", "/collaboration-operations.js", "/collaboration-board.js", "/collaboration-scope.js", "/collaboration-tags.js", "/collaboration-uploads.js", "/collaboration-exchange.js", "/collaboration-office.css", "/collaboration-desk.css", "/collaboration-exchange.css", "/collaboration-chat.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/brand/agentteam-mark.svg", "/brand/office-stop.gif"} {
+	for _, path := range []string{"/browser.js", "/i18n.js", "/app.js", "/workbuddy.js", "/workbuddy-return.js", "/workbuddy.css", "/clients.js", "/launcher.js", "/style.css", "/collaboration-json.js", "/collaboration-catalog.js", "/connection-library.js", "/collaboration.js", "/collaboration-office.js", "/collaboration-review.js", "/collaboration-desk.js", "/collaboration-operations.js", "/collaboration-board.js", "/collaboration-scope.js", "/collaboration-tags.js", "/collaboration-uploads.js", "/collaboration-exchange.js", "/collaboration-office.css", "/collaboration-desk.css", "/collaboration-exchange.css", "/collaboration-chat.js", "/collaboration-pixels.js", "/collaboration-workflow.js", "/collaboration.css", "/brand/agentteam-mark.svg", "/brand/office-stop.gif"} {
 		mux.Handle("GET "+path, files)
 	}
 	return mux

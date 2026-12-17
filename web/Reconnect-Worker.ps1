@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Resume,[switch]$OpenDesktop,[switch]$Disable,[switch]$RestoreShortcuts,[string]$BootstrapMap)
+param([switch]$Resume,[switch]$OpenDesktop,[switch]$WatchStore,[switch]$Disable,[switch]$RestoreShortcuts,[string]$BootstrapMap)
 function Start-LegacyRegistry([string]$server,[string]$device,[string]$credential){
  Add-Type -AssemblyName System.Net.Http
  if(-not ('AgentTeamLegacyRegistry' -as [type])){
@@ -170,7 +170,7 @@ function Resolve-SelectedCodex{
   }
  }
  # Store updates can leave the old executable present while the desktop uses a new version.
- if($payload.package_family){$candidate=Get-AppxPackage | Where-Object{$_.PackageFamilyName -eq $payload.package_family} | Sort-Object Version -Descending | ForEach-Object{Join-Path $_.InstallLocation 'app\resources\codex.exe'} | Where-Object{Test-Path -LiteralPath $_ -PathType Leaf} | Select-Object -First 1;if($candidate){$payload.codex=$candidate}}
+ if($payload.package_family){$candidate=Get-AppxPackage | Where-Object{$_.PackageFamilyName -eq $payload.package_family} | Sort-Object {[version]$_.Version} -Descending | ForEach-Object{Join-Path $_.InstallLocation 'app\resources\codex.exe'} | Where-Object{Test-Path -LiteralPath $_ -PathType Leaf} | Select-Object -First 1;if($candidate){$payload.codex=$candidate}}
  if(Test-Path -LiteralPath $payload.codex -PathType Leaf){if($script:registrationCheckedPath -ne $payload.codex){Test-RegistrationMode};return}
  throw '@@binding.09da96bb90@@'
 }
@@ -316,6 +316,112 @@ function Test-ShortcutPath([string]$file){
 }
 function Get-ResumeArguments {
  return '//B //NoLogo '+(Quote-Argument (Join-Path $directory 'launch.js'))+' '+[IO.Path]::GetFileName($workerFile)+' -Resume -OpenDesktop'
+}
+# The Store can end the entire package process group during an idle update.
+# Watch only this worker's lifetime from the original, unpackaged launcher.
+# This code reads redacted process metadata only, never a device credential.
+function Get-StoreHandoff([string[]]$lines,[version]$version,[long]$started,[long]$now){
+ $line=$lines | Where-Object{$_ -match '^\[windows-updater\] Windows update attempt '} | Select-Object -Last 1
+ if(-not $line -or $line.Length -gt 4096){return}
+ $fields=@{}
+ foreach($part in ($line -split ' ')){
+  if($part -match '^([a-zA-Z]+)=(\S+)$'){
+   if($fields.ContainsKey($Matches[1])){return}
+   $fields[$Matches[1]]=$Matches[2]
+  }
+ }
+ if($fields.outcome -ne 'handoff' -or $fields.trigger -ne 'idle' -or $fields.source -ne 'store' -or
+    $fields.family -ne 'OpenAI.Codex_2p2nqsd0c76g0' -or $fields.from -ne $version.ToString() -or
+    $fields.handoffAtMs -notmatch '^\d{13}$'){return}
+ $stamp=[long]$fields.handoffAtMs
+ if($stamp -ge $started -and $stamp -le $now -and $now-$stamp -le 60000){return $stamp}
+}
+function Test-StoreBinding($before,$after,$desktop){
+ return ($before.worker_pid -eq $after.worker_pid -and $before.worker_started -eq $after.worker_started -and
+  $before.device_id -eq $after.device_id -and $before.server_url -eq $after.server_url -and
+  $after.auto_reconnect -eq $true -and $after.codex_path -eq $before.codex_path -and
+  ($after.phase -in @('running','connecting','reconnecting','waiting_shared_desktop') -or
+   ($after.phase -eq 'stopped' -and $after.code -eq 'DESKTOP_EXITED')) -and
+  $desktop.codex_path -eq $before.codex_path -and -not $desktop.cli_only -and
+  $desktop.desktop_pid -eq $before.desktop_pid -and $desktop.desktop_started -eq $before.desktop_started)
+}
+function Get-NewStoreCodex([string]$parent,[version]$version){
+ $registered=Get-AppxPackage -Name 'OpenAI.Codex' -ErrorAction Stop | Where-Object{
+  $_.PackageFamilyName -eq 'OpenAI.Codex_2p2nqsd0c76g0' -and $_.Status -eq 'Ok' -and
+  [version]$_.Version -gt $version -and $_.InstallLocation -and (Split-Path $_.InstallLocation -Parent) -eq $parent
+ } | Sort-Object {[version]$_.Version} -Descending | Select-Object -First 1
+ if($registered){
+  $candidate=Join-Path $registered.InstallLocation 'app\resources\codex.exe'
+  if(Test-Path -LiteralPath $candidate -PathType Leaf){return $candidate}
+ }
+}
+function Wait-StoreUpgrade{
+ if(-not (Test-Path -LiteralPath $configFile -PathType Leaf)){return}
+ $owner=Get-Content -LiteralPath $ownerFile -Raw | ConvertFrom-Json
+ if($owner.directory -ne $directory -or -not $owner.device -or -not $owner.server){return}
+ $payload=@{device=$owner.device;server=$owner.server}
+ $meta=Join-Path $ownerRoot 'app-server.json'
+ $deadline=[DateTime]::UtcNow.AddSeconds(90)
+ do{
+  if(-not (Owns-Connection) -or -not (Test-Path -LiteralPath $configFile -PathType Leaf)){return}
+  $worker=$null
+  try{
+   $before=Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
+   if($before.codex_path -and $before.codex_path -notmatch '\\OpenAI\.Codex_'){return}
+   if($before.auto_reconnect -and $before.device_id -eq $owner.device -and $before.server_url -eq $owner.server -and
+      $before.phase -in @('running','connecting','reconnecting') -and
+      $before.codex_path -match '^(?<parent>.+)\\OpenAI\.Codex_(?<version>(?:\d+\.){3}\d+)_(?:x64|x86|arm64|neutral)__2p2nqsd0c76g0\\app\\resources\\codex\.exe$'){
+    $parent=$Matches.parent;$version=[version]$Matches.version
+    $desktop=Get-Content -LiteralPath $meta -Raw | ConvertFrom-Json
+    if($desktop.cli_only){return}
+    $live=Get-Process -Id ([int]$before.worker_pid) -ErrorAction Stop
+    if($live.ProcessName -eq 'powershell' -and $live.StartTime.ToUniversalTime().Ticks.ToString() -eq $before.worker_started -and
+       $desktop.codex_path -eq $before.codex_path -and $desktop.desktop_pid -and $desktop.desktop_started){
+     $worker=$live
+    }
+   }
+  }catch{}
+  if(-not $worker){Start-Sleep -Milliseconds 750}
+ }while(-not $worker -and [DateTime]::UtcNow -lt $deadline)
+ if(-not $worker){return}
+ $before | Add-Member -NotePropertyName desktop_pid -NotePropertyValue $desktop.desktop_pid
+ $before | Add-Member -NotePropertyName desktop_started -NotePropertyValue $desktop.desktop_started
+ $gate=New-Object Threading.Mutex($false,('Local\'+$runName+'-Store-'+$before.worker_started))
+ $held=$false
+ try{
+  try{$held=$gate.WaitOne(0)}catch [Threading.AbandonedMutexException]{$held=$true}
+  if(-not $held){return}
+  $worker.WaitForExit()
+  if(-not (Owns-Connection) -or -not (Test-Path -LiteralPath $configFile -PathType Leaf)){return}
+  $log=Join-Path $ownerRoot 'desktop.stdout.log'
+  $lines=Get-Content -LiteralPath $log -Tail 40 -Encoding UTF8
+  $ticks=[Math]::Max([long]$before.worker_started,[long]$before.desktop_started)
+  $start=[DateTimeOffset]::new($ticks,[TimeSpan]::Zero).ToUnixTimeMilliseconds()
+  $handoff=Get-StoreHandoff $lines $version $start ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
+  if(-not $handoff){return}
+  $until=[DateTimeOffset]::FromUnixTimeMilliseconds($handoff).AddMinutes(3)
+  while([DateTimeOffset]::UtcNow -lt $until){
+   Start-Sleep -Seconds 3
+   if(-not (Owns-Connection) -or -not (Test-Path -LiteralPath $configFile -PathType Leaf)){return}
+   $after=Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
+   $current=Get-Content -LiteralPath $meta -Raw | ConvertFrom-Json
+   if(-not (Test-StoreBinding $before $after $current)){return}
+   if(-not (Test-SharedDesktopExited)){continue}
+   $installed=Get-NewStoreCodex $parent $version
+   if(-not $installed){continue}
+   # No user-controlled shortcut target and no automatic retry. Normal launch
+   # rechecks the owner and acquires the enrollment / executor locks.
+   $hostPath=Join-Path $env:SystemRoot 'System32\wscript.exe'
+   Write-Log 'Store idle update confirmed. Resuming the shared desktop once.'
+   Start-Process -FilePath $hostPath -ArgumentList (Get-ResumeArguments) -WindowStyle Hidden -ErrorAction Stop
+   return
+  }
+  Write-Log 'Store update timeout. Open the Codex shortcut after installation.'
+ }finally{if($held){$gate.ReleaseMutex()};$gate.Dispose();$worker.Dispose()}
+}
+if($WatchStore){
+ try{Wait-StoreUpgrade}catch{Write-Log 'Store update check unavailable. Use the Codex shortcut if needed.'}
+ exit
 }
 function Set-SharedShortcuts{
  if((Split-Path (Split-Path $payload.codex -Parent) -Leaf) -ne 'resources'){return}
