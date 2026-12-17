@@ -47,7 +47,7 @@ func TestConnectionLibraryOwnerAndReadOnly(t *testing.T) {
 		t.Fatal("revoked check shifted the catalogue")
 	}
 	s.prepareRoleTools(context.Background(), s.store.data.Collaborations[f.id], &job)
-	if !strings.Contains(job.Turn.Input, "Reports") || !strings.Contains(job.Turn.Input, "connection_read") {
+	if !strings.Contains(job.Turn.Input, "Reports") || !strings.Contains(job.Turn.Input, "connection_inspect") || job.Turn.tools == nil || job.Turn.tools.grants[1].ID != item.ID {
 		t.Fatal("read action unavailable")
 	}
 	for _, secret := range []string{"fixture_operator_371", "fixture-db-password", "db.example.org", item.ID} {

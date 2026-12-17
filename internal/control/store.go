@@ -67,6 +67,7 @@ type ChatMessage struct {
 	TurnID      string      `json:"turn_id,omitempty"`
 }
 type Thread struct {
+	RoleTools         roleToolSet `json:"role_tools,omitempty"`
 	lastUsage         int64
 	ExecutionSettings *executionSettings `json:"execution_settings,omitempty"`
 	HistoryLoading    bool               `json:"history_loading,omitempty"`

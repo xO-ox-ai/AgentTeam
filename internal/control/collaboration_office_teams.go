@@ -30,6 +30,7 @@ func (s *Store) officeCandidates(run *collaborationRun) []officeHireSuggestion {
 		used[p.ID] = true
 		used["name/"+strings.ToLower(p.Name)] = true
 	}
+	topic := run.roleTopic()
 	var options []officeHireSuggestion
 	for _, id := range slices.Sorted(maps.Keys(s.data.RoleTemplates)) {
 		t := s.data.RoleTemplates[id]
@@ -41,6 +42,9 @@ func (s *Store) officeCandidates(run *collaborationRun) []officeHireSuggestion {
 			p = t.Versions[len(t.Versions)-1]
 		}
 		p = p.localizedDefault(run.Office.Language)
+		if prefs["role/"+id] != "favorite" && !p.matchesTopic(topic) {
+			continue
+		}
 		if invalidOfficeName(p.Name) || used["name/"+strings.ToLower(p.Name)] {
 			continue
 		}
@@ -86,9 +90,10 @@ func (s *Store) officeTeamGuide(run *collaborationRun) string {
 		priority, matched int
 	}
 	var refs []reference
+	topic := run.roleTopic()
 	for _, team := range s.catalogTeams() {
 		pref := prefs["team/"+team.ID]
-		if pref == "hidden" {
+		if pref == "hidden" || team.ID != selected && pref != "favorite" && !run.relevantTeam(team, topic, present) {
 			continue
 		}
 		team = team.localizedDefault(run.Office.Language)

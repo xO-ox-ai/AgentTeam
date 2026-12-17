@@ -370,6 +370,7 @@ func recordCollaborationGate(gate *collaborationGate, outcome, source, report st
 func queueCollaborationAttempt(task *collaborationTask) {
 	archiveCollaborationAttempt(task)
 	task.InspectionPending, task.Inspections = false, nil
+	task.PlanChange = nil
 	task.Signoff = nil
 	task.Status, task.Error, task.Result, task.RequestID, task.DispatchAccepted = "queued", "", "", "", false
 	task.ArtifactFiles = nil

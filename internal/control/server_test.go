@@ -204,7 +204,7 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 	if exe == "" {
 		t.Skip("set AGENTTEAM_CODEX_EXE to run official executor interoperability")
 	}
-	var modelCalls atomic.Int32
+	var modelCalls, nativeCalls atomic.Int32
 	var selectionSeen atomic.Bool
 	var imageSeen, attachmentSeen atomic.Bool
 	var steerSeen, steerImageSeen atomic.Bool
@@ -304,6 +304,9 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 			w.(http.Flusher).Flush()
 		}
 		send("response.created", map[string]any{"response": response})
+		if serveNativeRoleFixture(t, modelBody, &nativeCalls, send, response) {
+			return
+		}
 		if bytes.Contains(modelBody, []byte(stopFixtureInput)) {
 			select {
 			case stopEntered <- struct{}{}:
@@ -1521,6 +1524,7 @@ func TestOfficialExecutorEndToEnd(t *testing.T) {
 		}
 	}
 	t.Log("Official executor kept four contributions and one summary in the same session")
+	exerciseOfficialRoleTools(t, s, run.ID, &nativeCalls)
 }
 
 func testHelperURL(t *testing.T, s *Server, endpoint string) string {

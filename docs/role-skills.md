@@ -36,7 +36,11 @@
 go test ./internal/control -run 'Test(RoleSkillDiscovery|SingleAgentCatalogBudget|SingleAgentRoleChoiceAndInspection)$' -count=1 -v
 ```
 
-本版中文测试数据中，54 个可选角色的完整目录占 23,927 个 UTF-8 字节，单 Agent 目录占 7,623 个。这个数字只计目录。实际任务的正确率、费用和延迟需要另测。角色多、历史长、使用了工具都不能单独证明应该开新会话。
+默认目录包含协调员和 9 个常用工位。其余 45 个内置角色按用户任务的中英文名称或主题匹配。可直接搜索、切到全部分类，或在创建和招聘时展开更多专业角色。收藏、个人版本、显式选择、固定团队与已聘成员继续有效。旧协作保留角色快照。
+
+单 Agent 的工作流协调员在支持工具的新 Codex 线程上可用 `find_role` 补查专业角色。每轮最多两次，每次至多五个摘要。完整职责留给被选中的角色。老板模式只把已聘用成员列入分派范围，新增成员仍需本人确认。
+
+每段内置职责先说明适用场景，再指出容易漏掉的判断依据，最后给出验收方法。把检查用于实际交付，遵守用户要求的格式。只要正文、SQL 或 JSON 时，省去工作过程和自检清单。查看[对照结果和复现命令](role-evaluation.md)。
 
 ## English
 
@@ -50,7 +54,9 @@ Check the artifact hash and record which build each test ran against.
 Report verified claims and gaps separately.
 ```
 
-The single-agent planner sees these lines before the chosen role receives its full versioned procedure. Custom roles without the labels keep their first-line summary. These hints guide selection. Permissions are enforced separately. A role shares prior context, so choose blind review when independence matters.
+A single-agent planner sees selection cues before the chosen role receives its versioned procedure. Existing profiles without the two labels still use the first line. The common list includes a coordinator and nine workers. Forty-five more built-in roles are available by topic, direct selection, search or the full catalog. Favorites, custom versions, hired members, fixed teams and snapshots remain available.
+
+Use procedures for easy-to-miss decisions and verification. Deliver the requested format without extra sections. See the [paired evaluation and reproduction steps](role-evaluation.md).
 
 Compare the same inputs, model and permissions in fresh collaborations with and without sharing. Try changing the requested version halfway through, providing test results for only an older build, or revoking a connection before the next read. Score the final artifact and record failed cases, elapsed time and reported token use. The test command above measures the directory size and checks the scheduling and tool protocol. A smaller directory alone cannot establish model quality.
 

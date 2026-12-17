@@ -20,7 +20,11 @@ Leave the option off for parallel execution or independent opinions. A long conv
 
 Following [Anthropic’s discussion of when to combine agents](https://claude.com/resources/articles/building-agents-when-to-fold-subagents-into-your-main-agent-loop), planning loads a short role index. Each turn loads the chosen role’s versioned instructions on demand. There are no skills to install on the device. A role can suggest the next listed assignment. Scheduling still enforces dependencies, approvals, budgets and review gates.
 
-Internal workspace roles can ask for one approved check with `{"connection_read":1}`. After a confirmed turn, the controller records the request, checks authorization, runs a scoped operation and resumes the same role. Meetings, contractors, response-only tasks and external CLIs cannot use this tool. [Codex MCP](https://developers.openai.com/codex/mcp/) is a protocol integration for external tools. The library handles account storage, scope and authorization using internal collaboration actions. It leaves the device’s MCP configuration unchanged.
+On supported new Codex threads, workspace roles can call `connection_inspect` with a listed slot number. The controller checks the account, device, thread, turn, connection version and scope. It records the slot before the bounded read, then returns untrusted data to the same turn. Each assignment allows up to three distinct slots, once each. Commands, SQL, addresses, paths and write content are rejected. Meetings, borrowed roles, blind reviews, response-only assignments and external CLIs receive no read grant.
+
+Older threads without registered tools retain the `{"connection_read":1}` continuation. A confirmed completion is required before reading and resuming the role. Reconcile an uncertain turn before proceeding.
+
+Single-agent roles may use `revise_plan`, or the compatible `plan_update` envelope, to prioritize pending work in the same project on the same device or suggest one additional verification. Changes take effect only after confirmed completion, up to three times per phase. Task cards preserve the reason, priority and check. Dependencies, permissions, budgets and acceptance criteria still apply. Fixed teams, batches, gated workflows and meetings retain their original plans. See [role skills and evaluation](role-skills.md) and [Codex MCP](https://developers.openai.com/codex/mcp/).
 
 ## Configure a connection
 

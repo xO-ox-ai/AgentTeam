@@ -72,15 +72,18 @@ func (s *Server) createThread(w http.ResponseWriter, r *http.Request, session br
 }
 
 func (s *Server) startManagedThread(ctx context.Context, group, deviceID, projectID string) (Thread, error) {
-	return s.startManagedThreadWithAccess(ctx, group, deviceID, projectID, false)
+	return s.startManagedThreadWithAccess(ctx, group, deviceID, projectID, false, 0)
 }
 
-func (s *Server) startManagedThreadWithAccess(ctx context.Context, group, deviceID, projectID string, fullAccess bool) (Thread, error) {
+func (s *Server) startManagedThreadWithAccess(ctx context.Context, group, deviceID, projectID string, fullAccess bool, tools roleToolSet) (Thread, error) {
 	d, ok := s.device(group, deviceID)
 	if !ok {
 		return Thread{}, &threadOperationError{404, "终端不存在"}
 	}
 	params := map[string]any{"ephemeral": false, "historyMode": "legacy"}
+	if tools != 0 {
+		params["dynamicTools"] = tools.definitions()
+	}
 	if fullAccess {
 		params["approvalPolicy"] = "never"
 		params["sandbox"] = "danger-full-access"
@@ -121,7 +124,7 @@ func (s *Server) startManagedThreadWithAccess(ctx context.Context, group, device
 	if json.Unmarshal(raw, &result) != nil || result.Thread.ID == "" {
 		return Thread{}, &threadOperationError{502, "Codex 返回了无效的会话"}
 	}
-	t := &Thread{ID: result.Thread.ID, Group: d.Group, DeviceID: d.ID, ProjectID: projectID, Title: "新会话", Status: "idle", Messages: []ChatMessage{}, UpdatedAt: time.Now().UTC()}
+	t := &Thread{RoleTools: tools, ID: result.Thread.ID, Group: d.Group, DeviceID: d.ID, ProjectID: projectID, Title: "新会话", Status: "idle", Messages: []ChatMessage{}, UpdatedAt: time.Now().UTC()}
 	a.mu.Lock()
 	a.loaded[t.ID] = true
 	a.mu.Unlock()
@@ -189,7 +192,20 @@ type threadMessageInput struct {
 	RequestID      string          `json:"request_id"`
 }
 
+// Retry only a rejected thread/start with an unsupported optional field.
+// A transport failure or timeout is ambiguous and must never be retried.
+func dynamicToolsRejected(err error) bool {
+	var rejected *relay.RPCError
+	if !errors.As(err, &rejected) || rejected.Code != -32602 {
+		return false
+	}
+	msg := strings.ToLower(rejected.Message)
+	return (strings.Contains(msg, "dynamictools") || strings.Contains(msg, "dynamic_tools")) &&
+		(strings.Contains(msg, "unknown field") || strings.Contains(msg, "not supported") || strings.Contains(msg, "unsupported"))
+}
+
 type threadMessagePolicy struct {
+	tools         *roleToolScope
 	collaboration bool
 	readOnly      bool
 	fullAccess    bool
@@ -433,6 +449,9 @@ func (s *Server) submitThreadMessage(ctx context.Context, group, deviceID, id st
 		method = "turn/steer"
 		params["expectedTurnId"] = activeTurn
 	}
+	if policy.collaboration && !steering {
+		policy.tools.bind(a, id)
+	}
 	raw, err := a.call(ctx, method, params)
 	var rejected *relay.RPCError
 	keepFiles = !errors.As(err, &rejected)
@@ -554,6 +573,10 @@ func (s *Server) appEvent(d Device, source *app, msg relay.Message) {
 	current := runtime.app
 	runtime.mu.Unlock()
 	if current != source {
+		return
+	}
+	if msg.Method == "item/tool/call" && len(msg.ID) > 0 {
+		s.dispatchRoleTool(d, source, msg)
 		return
 	}
 	if msg.Method == "thread/settings/updated" {

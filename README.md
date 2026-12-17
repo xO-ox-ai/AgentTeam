@@ -2,7 +2,18 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Download the Docker image](https://github.com/xO-ox-ai/AgentTeam/releases/latest)
 
-AgentTeam lets you direct AI teammates from a browser while they work on your own computers. Assign work in a group chat or review a plan before the team starts. Host the service on your server. Each connected PC uses its own Codex installation and model provider.
+**Run a team of roles in one Codex thread.** AgentTeam is a self-hosted workspace for the computers you already use. Assign work in Boss Mode or review a predefined workflow from your browser. Each PC runs its own tools and uses its configured model provider.
+
+### New in 0.2.17 · Check the evidence before the next step
+
+In a release rehearsal, the agent checked a simulated folder, spotted a mismatched Windows checksum and moved verification ahead of writing the announcement. It made **two native tool calls in one turn**. The next role could see the finding and the reason for the change.
+
+- **Share context when it helps.** Select **Single-agent mode** in either workflow. Roles take turns on the same device and project. Choose blind review for independent judgments.
+- **Load specialist instructions on demand.** The planner starts with a coordinator and nine common roles. It can find 45 more with `find_role`. Each role focuses on easy-to-miss steps, decision criteria and acceptance checks.
+- **Keep access narrow.** In supported new Codex threads, `connection_inspect` runs a preset check on a connection you authorized. Read-only is the default. The tool accepts a slot number and no shell commands, SQL or credentials.
+- **Revise the plan within its limits.** With new evidence, `revise_plan` can propose a different order for pending work or an extra check. The task records the reason. Dependencies, permissions and approval gates still apply.
+
+In four paired role-selection tests, prompt length fell from 16,650 to 3,212 characters **(−80.7%)**. Total reported input tokens for those tests fell **about 12%**. Both versions passed all 20 checks each. This small sample cannot establish an accuracy gain. [Results and reproduction](docs/role-evaluation.md#english) · [Try single-agent mode](docs/collaboration-connections.md)
 
 ### New in 0.2.16 · One conversation, several roles
 
@@ -44,9 +55,9 @@ Open **Agent team → New collaboration → Boss Mode** to give assignments in a
 
 Choose **Predefined workflow mode** when you want to review a plan, set dependencies or add human checkpoints. Both modes support **Contract exchange** and read-only visits. New rooms list their name, headcount and activity by default. Visits are off by default. With no scope selected, `@all` includes contractors, so check the recipients. Set a countdown for up to three days, turn it off or use **Stop all** to interrupt work and cancel queued messages.
 
-[单 Agent 模式与连接库](docs/collaboration-connections.zh-CN.md) · [Single-agent mode and the connection library](docs/collaboration-connections.md)
+[单 Agent 模式与连接库](docs/collaboration-connections.zh-CN.md) · [角色精简与真实模型评测](docs/role-evaluation.md) · [Single-agent mode and the connection library](docs/collaboration-connections.md)
 
-[Illustrated Boss Mode and contract guide](docs/office-mode.md) · [Download the offline image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.16)
+[Illustrated Boss Mode and contract guide](docs/office-mode.md) · [Download the offline image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.17)
 
 ### Build a team you can use again
 
@@ -96,10 +107,10 @@ Open a role version you authored, or select a team you created, then choose **Sh
 
 ### Try it on one computer
 
-For a fresh install on Linux AMD64, check the [Docker Hub tags](https://hub.docker.com/r/xooooxx/agentteam/tags) for `0.2.16`. If the tag is unavailable, use the offline image below. For an upgrade, back up your data and reuse the existing volume and settings.
+For a fresh install on Linux AMD64, check the [Docker Hub tags](https://hub.docker.com/r/xooooxx/agentteam/tags) for `0.2.17`. If the tag is unavailable, use the offline image below. For an upgrade, back up your data and reuse the existing volume and settings.
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.16
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data xooooxx/agentteam:0.2.17
 ```
 
 **Docker Compose** builds the image from this repository and stores your workspace in a named volume.
@@ -112,12 +123,12 @@ docker compose up -d --build
 
 Open `http://127.0.0.1:8080`, enter a username and a password of at least 12 characters, then choose **Create account**.
 
-**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.16)
+**Offline Docker** works with the Linux AMD64 image attached to each release. Download the archive and checksum, then run these commands in the download directory. [Docker image and checksum](https://github.com/xO-ox-ai/AgentTeam/releases/tag/v0.2.17)
 
 ```sh
-sha256sum -c agentteam-0.2.16-linux-amd64.tar.sha256
-docker load -i agentteam-0.2.16-linux-amd64.tar
-docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.16
+sha256sum -c agentteam-0.2.17-linux-amd64.tar.sha256
+docker load -i agentteam-0.2.17-linux-amd64.tar
+docker run -d --name agentteam --restart unless-stopped -p 127.0.0.1:8080:8080 -v agentteam-data:/data agentteam:0.2.17
 ```
 
 **From source** with Go 1.26 or later, run `go run ./cmd/agentteam`. To build a standalone executable, run `go build -trimpath -o agentteam ./cmd/agentteam`. Web assets ship inside the executable.
@@ -174,7 +185,7 @@ Official Codex requires HTTPS for a direct connection to another computer. HTTP 
 1. **Start the container.** Put your settings in the Compose project's `.env` and run `docker compose up -d --build`. For Docker Run, the LAN IP equivalent is:
 
 ```sh
-docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.16
+docker run -d --name agentteam --restart unless-stopped -p 8443:8443 -e AGENTTEAM_BUILTIN_HTTPS=true -e AGENTTEAM_HTTPS_HOST=192.168.1.10 -v agentteam-data:/data xooooxx/agentteam:0.2.17
 ```
 
 2. **Open the workspace.** With an existing trusted domain, open it directly. With built-in HTTPS, run the following on the Docker host and paste its output into PowerShell on the computer that opens the web UI. Use `macos` or `linux` for those systems. This trusts the deployment’s CA on the browser computer. Then open `https://192.168.1.10:8443`. With Compose use `docker compose exec -T agentteam agentteam-entrypoint browser-trust windows`. If a managed browser has a separate trust store, import the public root exported with `docker cp agentteam:/data/caddy/pki/authorities/local/root.crt ./agentteam-root.crt`.

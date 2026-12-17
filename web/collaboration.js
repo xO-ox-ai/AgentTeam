@@ -1,4 +1,4 @@
-import { catalogBar, bindCatalog, preferenceActions, bindPreferences, favoritesFirst, previewSteps, matchesCatalog } from "./collaboration-catalog.js";
+import { planNote, commonRole, catalogBar, bindCatalog, preferenceActions, bindPreferences, favoritesFirst, previewSteps, matchesCatalog } from "./collaboration-catalog.js";
 import { requestID } from "./browser.js";
 import { createConnectionChooser, selectedConnections, openConnectionLibrary } from "./connection-library.js";
 import { tr } from "./i18n.js";
@@ -1351,6 +1351,7 @@ export function mountCollaboration({
           <ul class="collaboration-history-tasks">${(phase.tasks || []).map((task) => `<li>
             <div class="collaboration-panel-head"><strong>${escapeHTML(task.title)}</strong>${badge(task.status)}</div>
             ${task.result ? `<p class="collaboration-goal">${escapeHTML(task.result)}</p>` : ""}
+            ${task.plan_change ? `<p class="fine role-plan-note">${escapeHTML(planNote(task,phase.tasks))}</p>` : ""}
             ${task.thread_id && openThread && deviceFor(task.device_id)
               ? `<button type="button" class="text-button" data-action="thread" data-device="${escapeHTML(task.device_id)}" data-thread="${escapeHTML(task.thread_id)}">${tr("collaboration.a64437a35f")} ↗</button>` : ""}
           </li>`).join("")}</ul>
@@ -1506,6 +1507,7 @@ export function mountCollaboration({
         <div><dt>${tr("app.c8c14507b2")}</dt><dd>${escapeHTML(reasoningLabels[task.model_selection?.effort] || task.model_selection?.effort || defaultModel)}</dd></div>
       </dl>
       <p class="collaboration-goal">${escapeHTML(task.detail)}</p>
+      ${task.plan_change && !planned ? `<p class="fine role-plan-note">${escapeHTML(planNote(task,tasks))}</p>` : ""}
       ${renderTaskSchedule(task, planned)}
       ${!planned && task.result ? `${previousResultLabel}<p class="collaboration-goal collaboration-next-step">${escapeHTML(task.result)}</p>` : ""}
       ${!planned && task.error && !awaitingDispatch ? `<p class="collaboration-feedback collaboration-issue">${escapeHTML(task.error)}</p>` : ""}
@@ -2698,7 +2700,7 @@ export function mountCollaboration({
       const coordinators = entries.filter(t => t.role === "coordinator");
       const deviceID = slot.closest("form").elements.device_id.value;
       const coordinatorPicker = coordinators.length ? `<label>${tr("collaboration.9964540a54")}<select data-coordinator-role>${coordinators.map(t => option(t.id,catalogRoleName(t),saved?.coordinator_role || "coordinator")).join("")}</select></label>` : "";
-      slot.innerHTML = coordinatorPicker + entries.map(t => {
+      slot.innerHTML = coordinatorPicker + `<label class="template-owner-filter"><input type="checkbox" data-more-roles>${tr("browse.specialists")}</label>` + entries.map(t => {
         const selected = saved?.roles?.[t.id] || t.versions.find(p => p.version === t.preferred_version);
         const custom = Object.hasOwn(saved?.model_config?.roles || {},t.id);
         return `<fieldset data-role-model="${escapeHTML(t.id)}" data-duty="${escapeHTML(t.role)}"><legend>${escapeHTML(catalogRoleName(t))} · ${escapeHTML(roleCreator(t))}</legend>
@@ -2708,9 +2710,14 @@ export function mountCollaboration({
           <div data-role-model-fields>${custom ? modelField(deviceID,saved.model_config.roles[t.id]) : ""}</div></fieldset>`;
       }).join("");
       for (const row of slot.querySelectorAll("[data-role-model]")) {
-        bindProfilePreview(row.querySelector("[data-role-choice]"),row.querySelector("[data-profile-preview]"),result);
+        const choice = row.querySelector("[data-role-choice]");
+        if (saved?.roles?.[row.dataset.roleModel] || !result[row.dataset.roleModel].builtin) row.dataset.pinned = "1";
+        bindProfilePreview(choice,row.querySelector("[data-profile-preview]"),result);
+        choice.addEventListener("change", () => { row.dataset.chosen = "1"; });
       }
       const leader = slot.querySelector("[data-coordinator-role]");
+      const moreRoles = slot.querySelector("[data-more-roles]");
+      moreRoles.onchange = () => filterTemplates(picker.value);
       function showTeam() {
         const team = settings.teams.find(t => t.id === picker.value);
         roster.dataset.team = team?.id || "";
@@ -2739,7 +2746,9 @@ export function mountCollaboration({
         let visible = 0;
         for (const row of slot.querySelectorAll("[data-role-model]")) {
           const t = result[row.dataset.roleModel];
-          row.hidden = row.disabled = mine.checked && !t.builtin && !t.mine && !t.my_versions?.length;
+          const chosen = row.dataset.chosen || saved?.roles?.[t.id] || row.querySelector("[data-role-model-mode]").value === "custom";
+          row.hidden = row.disabled = (mine.checked && !t.builtin && !t.mine && !t.my_versions?.length) ||
+            (!moreRoles.checked && !chosen && !commonRole(t));
           if (row.hidden) continue;
           visible++;
           const field = row.querySelector("[data-role-choice]");
@@ -3493,7 +3502,11 @@ export function mountCollaboration({
         if (leader) body.coordinator_role = leader;
         const refs = {};
         for (const field of isOffice || body.team_id ? [] : form.querySelectorAll("[data-role-model]:not([hidden]) [data-role-choice]")) {
-          if (field.value) refs[field.dataset.roleChoice] = profileReference(field.value);
+          const row = field.closest("[data-role-model]");
+          if (field.value && (row.dataset.chosen || profileReference(field.value).version !== 1 ||
+              row.querySelector("[data-role-model-mode]").value === "custom" || row.dataset.pinned)) {
+            refs[field.dataset.roleChoice] = profileReference(field.value);
+          }
         }
         if (Object.keys(refs).length) body.roles = refs;
         const overall = selectedModel(form.querySelector("[data-model-device]"));

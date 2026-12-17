@@ -19,10 +19,24 @@ func (s *Server) executeCollaborationTurn(ctx context.Context, turn collaboratio
 	if err := validateCollaborationModel(&d, turn.ModelSelection); err != nil {
 		return collaborationTurnResult{}, err
 	}
+	var toolSet roleToolSet
+	if scope := turn.tools; scope != nil {
+		toolSet = scope.set
+		defer func() {
+			if scope.release != nil {
+				scope.release()
+			}
+		}()
+	}
 	threadID := turn.ThreadID
 	if threadID == "" {
 		createCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
-		thread, err := s.startManagedThreadWithAccess(createCtx, turn.Group, turn.DeviceID, turn.ProjectID, turn.FullAccess)
+		thread, err := s.startManagedThreadWithAccess(createCtx, turn.Group, turn.DeviceID, turn.ProjectID, turn.FullAccess, toolSet)
+		if toolSet != 0 && dynamicToolsRejected(err) && createCtx.Err() == nil && !stopping() {
+			turn.Input = turn.tools.legacyInput
+			turn.tools = nil
+			thread, err = s.startManagedThreadWithAccess(createCtx, turn.Group, turn.DeviceID, turn.ProjectID, turn.FullAccess, 0)
+		}
 		cancel()
 		if err != nil {
 			return collaborationTurnResult{}, err
@@ -43,7 +57,7 @@ func (s *Server) executeCollaborationTurn(ctx context.Context, turn collaboratio
 	files, images := turn.codexInputs()
 	request, _, err := s.submitThreadMessage(ctx, turn.Group, turn.DeviceID, threadID, threadMessageInput{
 		Input: turn.Input, Files: files, Images: images, RequestID: turn.RequestID, ModelSelection: turn.ModelSelection.codex(),
-	}, time.Now().UTC(), threadMessagePolicy{collaboration: true, readOnly: turn.ReadOnly, fullAccess: turn.FullAccess, officeTitle: turn.OfficeTitle})
+	}, time.Now().UTC(), threadMessagePolicy{tools: turn.tools, collaboration: true, readOnly: turn.ReadOnly, fullAccess: turn.FullAccess, officeTitle: turn.OfficeTitle})
 	if err != nil {
 		// If the thread vanished after submission, there can still be a durable
 		// receipt even though the caller did not receive it.
@@ -67,6 +81,11 @@ func (s *Server) executeCollaborationTurn(ctx context.Context, turn collaboratio
 			}
 			result.TurnID = request.TurnID
 			result.Text = answer
+			if turn.tools != nil {
+				s.store.mu.Lock()
+				result.PlanProposal = turn.tools.proposal
+				s.store.mu.Unlock()
+			}
 			return result, nil
 		case "interrupted":
 			if stopping() {

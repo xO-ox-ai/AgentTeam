@@ -339,10 +339,17 @@ func (s *Server) reconcileCollaboration(w http.ResponseWriter, r *http.Request, 
 			continue
 		}
 		task.Status, task.Error, task.Result = status, "", trimCollaborationText(result, run.resultLimit())
-		if run.acceptRoleAction(task) {
+		s.store.mu.Lock()
+		thread := s.store.data.Threads[threadKey(task.DeviceID, task.ThreadID)]
+		change, resume := run.completeRoleActions(task, thread, nil)
+		s.store.mu.Unlock()
+		if resume {
 			continue
 		}
 		s.applyDeliveryStatus(run, task)
+		if task.Status == "completed" && change != nil {
+			task.PlanChange = change
+		}
 		if run.Office != nil {
 			s.store.mu.Lock()
 			s.finishOfficeTaskLocked(run, i)

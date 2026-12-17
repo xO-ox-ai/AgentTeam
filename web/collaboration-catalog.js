@@ -35,7 +35,27 @@ export function categoryOf(entry, kind) {
 }
 
 const normalized = value => String(value || "").normalize("NFKC").toLowerCase().trim();
+// Plain text only. Rendering sites use the same escaping as task results.
+export function planNote(task, tasks = []) {
+  const change = task.plan_change;
+  if (!change || task.status !== "completed") return "";
+  const title = id => tasks.find(t => t.id === id)?.title || id;
+  const parts = [tr("roles.adjusted") + " " + change.sequence];
+  if (change.reason && change.reason !== "next_task") parts.push(change.reason);
+  if (change.order?.length) parts.push(tr("roles.priority") + " " + change.order.map(title).join(" → "));
+  if (change.verify_task) parts.push(tr("roles.check") + " " + title(change.verify_task) + " · " + change.verify);
+  return parts.join(" · ");
+}
+
+export function commonRole(entry) {
+  return !entry.on_demand || entry.preference === "favorite" || entry.my_versions?.length > 0;
+}
+
 export function matchesCatalog(entry, kind, query, scope = "") {
+  if (scope === "common" && kind === "role") {
+    if (!query.trim() && !commonRole(entry)) return false;
+    scope = "";
+  }
   if (scope === "hidden") {
     if (entry.preference !== "hidden") return false;
   } else if (entry.preference === "hidden") return false;
@@ -60,7 +80,7 @@ export function favoritesFirst(a, b) {
 }
 
 export function catalogBar(kind) {
-  const options = ["all", "favorite", "hidden", ...Object.keys(categories), "custom"]
+  const options = [...(kind === "role" ? ["common"] : []), "all", "favorite", "hidden", ...Object.keys(categories), "custom"]
     .filter(key => key !== "general" || kind === "role")
     .map(key => `<option value="${key === "all" ? "" : key}">${tr("browse." + key)}</option>`).join("");
   const hint = tr("browse.search." + kind);
@@ -80,12 +100,12 @@ export function bindCatalog(form, kind, apply) {
   const count = bar.querySelector("[data-match-count]");
   function refresh() {
     const n = apply(t => matchesCatalog(t, kind, query.value, scope.value));
-    reset.hidden = !scope.value && !query.value;
+    reset.hidden = scope.selectedIndex === 0 && !query.value;
     count.textContent = n ? tr(n === 1 ? "browse.single" : "browse.matches").replace("{n}", n) : tr("browse.none");
   }
   query.oninput = scope.onchange = refresh;
   query.onkeydown = e => { if (e.key === "Enter") e.preventDefault(); };
-  reset.onclick = () => { query.value = scope.value = ""; refresh(); query.focus(); };
+  reset.onclick = () => { query.value = ""; scope.selectedIndex = 0; refresh(); query.focus(); };
   refresh();
   return refresh;
 }

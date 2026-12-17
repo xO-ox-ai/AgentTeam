@@ -147,7 +147,7 @@ func (run *collaborationRun) applyRoleSwitch(turn *collaborationTurn, kind, task
 			return
 		}
 		if kind == "task" {
-			turn.Input += run.nextRoleHint(t)
+			turn.Input += run.roleCheckHint(t)
 		}
 		role = t.ProfileID
 		if role == "" {

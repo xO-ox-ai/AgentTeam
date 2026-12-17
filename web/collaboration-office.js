@@ -1,4 +1,5 @@
 import { tr, language } from "./i18n.js";
+import { commonRole, planNote } from "./collaboration-catalog.js";
 import { officeDeskButton } from "./collaboration-desk.js";
 import { mountOfficeOperations, meetingLabel, meetingMarkup, minutesMarkup, meetingNotes, handoverOptions } from "./collaboration-operations.js";
 const ops = key=>tr("ops."+key);
@@ -386,7 +387,7 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
           ${!guest(id) && run.office.members.includes(id) ? `<button type="button" data-rework>↶ ${t("rework")}</button>` : ""}
           <button type="button" data-save>↓ ${t("textFile")}</button>
           <button type="button" data-file-record>▥ ${ops("file")}</button></div>` : "";
-        events.push([task.office_finished_at, k, bubble(id, `<div class="office-bubble" data-phase="${i}" data-result="${esc(task.id)}">${header}${progress}${state}${task.error ? `<small class="office-error">${esc(task.error)}</small>` : ""}${result ? `<p>${esc(result)}</p>` : ""}${controls}</div>`, task.office_finished_at, task.title, task.thread_id)]);
+        events.push([task.office_finished_at, k, bubble(id, `<div class="office-bubble" data-phase="${i}" data-result="${esc(task.id)}">${header}${progress}${state}${task.error ? `<small class="office-error">${esc(task.error)}</small>` : ""}${result ? `<p>${esc(result)}</p>` : ""}${task.plan_change && !run.visiting ? `<small class="role-plan-note">${esc(planNote(task,phase.tasks))}</small>` : ""}${controls}</div>`, task.office_finished_at, task.title, task.thread_id)]);
         for (const file of files) {
           events.push([task.office_finished_at, k + "/" + file.id, `<article class="office-file collaboration-deliverable" data-phase="${i}" data-result="${esc(task.id)}">
             ${renderDeliverable(file)}${run.visiting ? "" : `<button type="button" class="office-forward" data-file="${esc(file.id)}">↗ ${t("forward")}</button>`}</article>`]);
@@ -858,6 +859,7 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
   }
   async function hire(suggestedID, initial = selectedScope(), initialTags = draft().scopeTags) {
     const form = dialog(t("addMember"), `${scopeFields(true)}<input type="search" autofocus aria-label="${t("search")}" placeholder="${t("search")}">
+      <label class="template-owner-filter" ${suggestedID ? "hidden" : ""}><input type="checkbox" data-more-roles>${tr("browse.specialists")}</label>
       <div class="office-candidates">${t("loading")}</div>`);
     const list = form.querySelector(".office-candidates");
     const search = form.querySelector('[type="search"]');
@@ -871,8 +873,8 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
       function paint() {
         const query = search.value.trim().toLowerCase();
         const used = new Set(run.office.members.filter(id=>inScope(run,id,picker.value())).map(id => profile(id).id));
-        list.innerHTML = candidates.filter(c => (!suggestedID || c.id === suggestedID) && !used.has(c.id) && (query || c.preference !== "hidden") &&
-          c.versions.some(v => (v.name + " " + v.prompt).toLowerCase().includes(query))).map(c => {
+        list.innerHTML = candidates.filter(c => (!suggestedID || c.id === suggestedID) && !used.has(c.id) && (suggestedID || query || c.preference !== "hidden" && (form.querySelector("[data-more-roles]").checked || commonRole(c))) &&
+          c.versions.some(v => (c.id + " " + v.name + " " + v.prompt).toLowerCase().includes(query))).map(c => {
           const p = c.versions.find(v => v.version === c.preferred_version) || c.versions.at(-1);
           return `<article data-candidate="${esc(c.id)}"><canvas width="128" height="80" aria-hidden="true"></canvas>
             <div><strong>${esc(p.name)}</strong>
@@ -895,7 +897,7 @@ export function mountOffice({ root, api, deviceFor, deviceReady, statuses, readC
           };
         }
       }
-      search.oninput = paint;
+      search.oninput = form.querySelector("[data-more-roles]").onchange = paint;
       paint();
     } catch (error) { list.textContent = error.message; }
   }

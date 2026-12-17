@@ -45,13 +45,42 @@ func TestSingleAgentCatalogBudget(t *testing.T) {
 	full := run.planningRoleNames()
 	run.SingleAgent = true
 	catalog := run.planningRoleNames()
+	if n := strings.Count(catalog, "profile_id="); n != 9 {
+		t.Errorf("expected 9 ordinary workers, got %d", n)
+	}
 	for id, p := range run.RoleProfiles {
-		if p.Role != "coordinator" && !strings.Contains(catalog, "profile_id="+id+" ") {
-			t.Errorf("role %s missing from skill index", id)
+		if p.Role == "coordinator" {
+			continue
 		}
+		if strings.Contains(catalog, "profile_id="+id+" ") == p.onDemand() {
+			t.Errorf("unexpected visibility for %s", id)
+		}
+		run.Goal = "指定 " + id
+		if !strings.Contains(run.planningRoleNames(), "profile_id="+id+" ") {
+			t.Errorf("missing explicit %s", id)
+		}
+		if len(strings.Split(p.Prompt, "\n")) < 3 || len(strings.Split(p.localizedDefault("en").Prompt, "\n")) < 3 {
+			t.Errorf("missing decision or verification in %s", id)
+		}
+	}
+	run.Goal = "核查事实，核对应收和应付"
+	if v := run.planningRoleNames(); !strings.Contains(v, "profile_id=payables ") || !strings.Contains(v, "profile_id=fact-checker ") || strings.Contains(v, "profile_id=art ") {
+		t.Fatal(v)
+	}
+	run.Goal = "Write it carefully with a smart title"
+	run.SelectedRoles = []string{"payables"}
+	p := run.RoleProfiles["music"]
+	p.Version = 2
+	run.RoleProfiles["music"] = p
+	if v := run.planningRoleNames(); !strings.Contains(v, "profile_id=payables ") || !strings.Contains(v, "profile_id=music ") || strings.Contains(v, "profile_id=art ") || strings.Contains(v, "profile_id=it ") {
+		t.Fatal(v)
+	}
+	run.Goal = "Review IT provisioning"
+	if !strings.Contains(run.planningRoleNames(), "profile_id=it ") {
+		t.Fatal("missing IT expert")
 	}
 	if len(catalog) >= len(full) {
 		t.Fatalf("index should be shorter than full procedures")
 	}
-	t.Logf("role directory only: %d profiles, %d bytes full, %d bytes single agent", len(run.RoleProfiles)-1, len(full), len(catalog))
+	t.Logf("role directory only: %d profiles, %d bytes full, %d bytes single agent", strings.Count(catalog, "profile_id="), len(full), len(catalog))
 }

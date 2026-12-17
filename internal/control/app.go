@@ -19,6 +19,8 @@ import (
 )
 
 type app struct {
+	roleScopes      map[string]*roleToolScope
+	toolWorkers     int
 	codexHome       string
 	platformFamily  string
 	ws              *websocket.Conn
